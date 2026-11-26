@@ -125,6 +125,20 @@ public sealed class PersonPickerTests
         Assert.Equal(new EntityId(3), r.Subject);
     }
 
+    [Theory]
+    [InlineData("Celia", "Celia")]
+    [InlineData("<b>Zed", "<noparse><</noparse>b>Zed")]
+    [InlineData("a</noparse><color=red>", "a<noparse><</noparse>/noparse><noparse><</noparse>color=red>")]
+    public void Names_cannot_open_rich_text_tags(string name, string expected) =>
+        Assert.Equal(expected, Plugin.EscapePickerName(name));
+
+    [Fact]
+    public void A_plain_name_is_not_copied()
+    {
+        const string name = "Celia";
+        Assert.Same(name, Plugin.EscapePickerName(name));
+    }
+
     [Fact]
     public void An_idle_caption_reuses_the_same_string()
     {

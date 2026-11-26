@@ -30,6 +30,12 @@ public sealed partial class Plugin
         FillColorFn = () => Fade(TileColor()), CornerRadius = TileRadius, PaddingX = 4f, PaddingY = 4f,
     };
 
+    // Both the trigger caption and the list rows are TMP rich text, so a name such as "<b>x" would be read as a tag (or
+    // break our own colour spans). Each "<" goes in its own <noparse> (the ChatTools ChatMarkup.EscapeForRich way), so even
+    // a name containing "</noparse>" cannot close it early. Runs once per row text, never per refresh.
+    internal static string EscapePickerName(string name) =>
+        name.IndexOf('<') < 0 ? name : name.Replace("<", "<noparse><</noparse>");
+
     private PersonPicker NewPersonPicker(Func<EntityId, bool> marked)
     {
         _pickerText ??= new PersonPickerText(this);
@@ -100,7 +106,7 @@ public sealed partial class Plugin
             return Name(row) + " " + t.MutedOpen + "· " + Kind(t, row) + metres + "</color>" + dot;
         }
 
-        private static string Name(PickerRow row) => row.Name.Length > 0 ? row.Name : "—";
+        private static string Name(PickerRow row) => row.Name.Length > 0 ? EscapePickerName(row.Name) : "—";
 
         private static string Kind(Tokens t, PickerRow row) => row.Kind == PersonKind.Npc ? t.Npc : t.Player;
 
