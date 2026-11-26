@@ -6,7 +6,7 @@ using Stellar.PhotoStudio.Posing;
 namespace Stellar.PhotoStudio;
 
 // Pose section (NEW in 2.0.0 — the 1.x Camera › Person fold; posing spec 2026-10-02 § 3, approved prototype "Pose"):
-// PERSON ‹ name kind ›, POSE (picker + pause/play + restart, the search / ★ favourites list, Moment), EXPRESSION (‹ name ›
+// PERSON ‹ [person list] ›, POSE (picker + pause/play + restart, the search / ★ favourites list, Moment), EXPRESSION (‹ name ›
 // + Hold), HEAD AND EYES (Default | Lens | Free + Lock; the aim pad in Free) and ROTATE + Reset this person. Posing works
 // with the free camera off (scene-stays spec § 5); only being out of the world turns it off. The pose list is
 // Plugin.Emotes.cs. Every control is a lambda read when it fires.
@@ -27,44 +27,13 @@ public sealed partial class Plugin
 
     private HudElement PersonPanel() => SectionPanel("pz.group.person", null, new HudElement[]
     {
-        PersonBar(),
+        PersonBar(PosePicker),   // Plugin.PersonPicker.cs
         // Click-to-select needs the free camera's picker; off the camera the hint points at ‹ › instead.
         NoteLine(() => T(_freeCam.Active ? "pz.hint.select" : "pz.hint.selectOff")),
         new ConditionalElement(() => _posingCtl.IsCopy, NoteLine(Loc("pz.note.copy"), AccentColor)),
         new ConditionalElement(() => _posingCtl.Failed, NoteLine(Loc("pz.failed"))),
         new ConditionalElement(() => _posingCtl.Full, NoteLine(Loc("pz.full"))),   // controller Q8
     });
-
-    /// <summary>‹ [bold name · muted kind] › in a raised tile — also the Lights › Person light selector.</summary>
-    private HudElement PersonBar() => new BubbleElement(new RowElement(new HudElement[]
-        {
-            IconButton("‹", () => _posingCtl.Cycle(-1), surface: TileColor),
-            new CellElement(new RowElement(new HudElement[]
-            {
-                new TextElement(PersonName, Color: () => TextColor(), NoWrap: true, FontSize: 13) { Bold = true, Ellipsize = true },
-                new TextElement(PersonKindText, Color: () => MutedColor(), NoWrap: true),
-            }, Gap: 6f, Justify: RowJustify.Center), Weight: 1f),
-            IconButton("›", () => _posingCtl.Cycle(1), surface: TileColor),
-        }, Gap: 8f))
-    {
-        FillColorFn = () => Fade(TileColor()), CornerRadius = TileRadius, PaddingX = 4f, PaddingY = 4f,
-    };
-
-    private string PersonName() => _posingCtl.Person is { Name.Length: > 0 } p ? p.Name : SubjectName();
-
-    private Cached<(int, bool, string)>? _personKind;
-
-    private string PersonKindText()
-    {
-        // "you" only for the real local player — an unknown (far-picked) person is never "you" (review).
-        var kind = _posingCtl.SubjectIsSelf ? 0 : _posingCtl.Person?.Kind == PersonKind.Npc ? 1 : 2;
-        _personKind ??= new Cached<(int, bool, string)>(k =>
-        {
-            var text = T(k.Item1 == 0 ? "pz.kind.you" : k.Item1 == 1 ? "pz.kind.npc" : "pz.kind.player");
-            return "· " + (k.Item2 ? text + " · " + T("pz.loading") : text);
-        });
-        return _personKind.Get((kind, _posingCtl.Loading, T("pz.kind.you")));
-    }
 
     private bool PoseEnabled() => _posingCtl.Available && !_posingCtl.Loading && !_posingCtl.Failed && !_posingCtl.Full;
     private bool HasPose() => _posingCtl.State.Action is not null && PoseEnabled();

@@ -1,0 +1,134 @@
+using System.Collections.Generic;
+using Stellar.Abstractions.Domain;
+using Stellar.PhotoStudio.Posing;
+using Xunit;
+
+namespace Stellar.PhotoStudio.Tests.Posing;
+
+// Person picker (approved prototype "person picker", option A): order, the trigger-vs-row texts, the pinned list.
+public sealed class PersonPickerTests
+{
+    private sealed class Text : IPersonPickerText
+    {
+        public object Style { get; set; } = new();
+        public string Caption(PickerRow r, bool loading) => (r.Self ? "You" : r.Name) + (loading ? " ~" : "");
+        public string Row(PickerRow r, bool marked) => (r.Self ? "You" : r.Name + " " + r.Metres + "m") + (marked ? " *" : "");
+    }
+
+    private sealed class Rig
+    {
+        public List<PersonInfo> People = new()
+        {
+            new(new EntityId(1), "Me", PersonKind.Self, 0f),
+            new(new EntityId(2), "Celia", PersonKind.Player, 3.4f),
+            new(new EntityId(3), "Mira", PersonKind.Npc, 6f),
+        };
+        public EntityId Subject = EntityId.None;
+        public PersonInfo? Known;
+        public long Now = 10_000;
+        public int Reads;
+        public readonly HashSet<long> Marked = new();
+        public readonly PersonPicker Picker;
+
+        public Rig() => Picker = new PersonPicker(new PersonPickerPorts(
+            _ => { Reads++; return new List<PersonInfo>(People); }, () => new EntityId(1), () => Subject, () => Known,
+            () => "Far?", () => false, r => Subject = r.Id, id => Marked.Contains(id.Value), () => Now, new Text()));
+
+        public string Caption()
+        {
+            var o = Picker.Options();
+            return o[Picker.Selected()];
+        }
+
+        public List<string> Open()
+        {
+            var o = Picker.Options();
+            var rows = new List<string>();
+            for (var i = 0; i < o.Count; i++) rows.Add(o[i]);
+            return rows;
+        }
+    }
+
+    [Fact]
+    public void You_first_then_by_distance_and_the_caption_has_no_distance()
+    {
+        var r = new Rig { Subject = new EntityId(2) };
+        Assert.Equal(new[] { "You", "Celia 3m", "Mira 6m" }, r.Open());
+        Assert.Equal("Celia", r.Caption());
+        Assert.Equal(1, r.Picker.Selected());
+    }
+
+    [Fact]
+    public void Only_you_nearby_lists_just_you()
+    {
+        var r = new Rig();
+        r.People.RemoveRange(1, 2);
+        Assert.Equal(new[] { "You" }, r.Open());
+        Assert.Equal("You", r.Caption());
+    }
+
+    [Fact]
+    public void A_far_pick_stays_listed_right_after_you()
+    {
+        var r = new Rig { Subject = new EntityId(9), Known = new PersonInfo(new EntityId(9), "Dax", PersonKind.Player, 58f) };
+        Assert.Equal(new[] { "You", "Dax 58m", "Celia 3m", "Mira 6m" }, r.Open());
+        Assert.Equal("Dax", r.Caption());
+    }
+
+    [Fact]
+    public void The_marker_shows_in_rows_only()
+    {
+        var r = new Rig { Subject = new EntityId(2) };
+        r.Marked.Add(2);
+        r.Marked.Add(1);
+        Assert.Equal(new[] { "You *", "Celia 3m *", "Mira 6m" }, r.Open());
+        Assert.Equal("Celia", r.Caption());
+    }
+
+    [Fact]
+    public void A_pick_maps_to_the_list_the_popup_was_built_from()
+    {
+        var r = new Rig();
+        r.Open();                       // You, Celia, Mira — pinned
+        r.People.Insert(1, new PersonInfo(new EntityId(4), "Zed", PersonKind.Player, 1f));
+        r.Now += PersonPicker.RefreshMs;
+        r.Caption();                    // a later refresh while the popup is open (writes the other buffer)
+        r.Picker.Pick(2);               // the user clicked "Mira"
+        Assert.Equal(new EntityId(3), r.Subject);
+    }
+
+    [Fact]
+    public void Refresh_is_rate_limited_and_follows_a_new_selection()
+    {
+        var r = new Rig();
+        r.Caption(); r.Caption(); r.Caption();
+        Assert.Equal(1, r.Reads);
+        r.Subject = new EntityId(3);
+        Assert.Equal("Mira", r.Caption());
+        Assert.Equal(2, r.Reads);
+        r.Now += PersonPicker.RefreshMs;
+        r.Caption();
+        Assert.Equal(3, r.Reads);
+    }
+
+    [Fact]
+    public void Steps_follow_the_list_order_and_wrap()
+    {
+        var r = new Rig();
+        r.Picker.Step(1);
+        Assert.Equal(new EntityId(2), r.Subject);
+        r.Picker.Step(1);
+        Assert.Equal(new EntityId(3), r.Subject);
+        r.Picker.Step(1);
+        Assert.Equal(new EntityId(1), r.Subject);
+        r.Picker.Step(-1);
+        Assert.Equal(new EntityId(3), r.Subject);
+    }
+
+    [Fact]
+    public void An_idle_caption_reuses_the_same_string()
+    {
+        var r = new Rig { Subject = new EntityId(2) };
+        Assert.Same(r.Caption(), r.Caption());
+    }
+}

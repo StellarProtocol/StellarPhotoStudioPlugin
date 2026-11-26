@@ -247,6 +247,7 @@
   "fc.help.invertY": "右クリックを押している間、マウスを上に動かすと下を向き、下に動かすと上を向きます。",
   "pz.group.person": "人物",
   "pz.kind.you": "あなた",
+  "pz.you": "あなた",
   "pz.kind.player": "プレイヤー",
   "pz.kind.npc": "NPC",
   "pz.loading": "読み込み中…",

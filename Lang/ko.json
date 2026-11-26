@@ -247,6 +247,7 @@
   "fc.help.invertY": "마우스 오른쪽 버튼을 누른 채 마우스를 위로 움직이면 아래를, 아래로 움직이면 위를 봅니다.",
   "pz.group.person": "인물",
   "pz.kind.you": "나",
+  "pz.you": "나",
   "pz.kind.player": "플레이어",
   "pz.kind.npc": "NPC",
   "pz.loading": "불러오는 중…",

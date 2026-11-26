@@ -247,6 +247,7 @@
   "fc.help.invertY": "Saat tombol kanan mouse ditahan, menggerakkan mouse ke atas membuat pandangan ke bawah, dan sebaliknya.",
   "pz.group.person": "Orang",
   "pz.kind.you": "kamu",
+  "pz.you": "Kamu",
   "pz.kind.player": "pemain",
   "pz.kind.npc": "NPC",
   "pz.loading": "memuat…",

@@ -247,6 +247,7 @@
   "fc.help.invertY": "Moving the mouse up looks down (and down looks up) while you hold the right mouse button.",
   "pz.group.person": "Person",
   "pz.kind.you": "you",
+  "pz.you": "You",
   "pz.kind.player": "player",
   "pz.kind.npc": "NPC",
   "pz.loading": "loading…",

@@ -247,6 +247,7 @@
   "fc.help.invertY": "ขณะกดเมาส์ขวาค้าง เลื่อนเมาส์ขึ้นจะมองลง และเลื่อนลงจะมองขึ้น",
   "pz.group.person": "บุคคล",
   "pz.kind.you": "คุณ",
+  "pz.you": "คุณ",
   "pz.kind.player": "ผู้เล่น",
   "pz.kind.npc": "NPC",
   "pz.loading": "กำลังโหลด…",

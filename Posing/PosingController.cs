@@ -122,6 +122,17 @@ internal sealed class PosingController
         _host.SetSubject(person);
     }
 
+    /// <summary>Selects a person the picker list already found (Posing/PersonPicker.cs) — remembered first, so selecting
+    /// them costs no new people search.</summary>
+    public void Select(PersonInfo person)
+    {
+        _known[person.Id.Value] = person;
+        Select(person.Id);
+    }
+
+    /// <summary>Whether <paramref name="person"/> is posed now (the Pose section's picker marker).</summary>
+    public bool IsPosed(EntityId person) => _targets.TryGetValue(person.Value, out var t) && IsPosed(t.State);
+
     /// <summary>With nobody selected (start, or after <see cref="Clear"/>), selects yourself. Cheap: a no-op once someone
     /// is selected.</summary>
     public void EnsureSubject()
