@@ -251,6 +251,8 @@
   "pz.kind.player": "player",
   "pz.kind.npc": "NPC",
   "pz.loading": "loading…",
+  "pz.search": "Search people",
+  "pz.noMatch": "No matches",
   "pz.hint.select": "Click a character to select · Backspace for you",
   "pz.note.copy": "Posing a local copy — only you see it. The real player is hidden until you reset the scene.",
   "pz.failed": "This character can't be posed right now.",

@@ -251,6 +251,8 @@
   "pz.kind.player": "플레이어",
   "pz.kind.npc": "NPC",
   "pz.loading": "불러오는 중…",
+  "pz.search": "사람 검색",
+  "pz.noMatch": "일치하는 항목 없음",
   "pz.hint.select": "캐릭터를 클릭해 선택 · Backspace: 나 선택",
   "pz.note.copy": "로컬 사본에 포즈를 적용합니다 — 나에게만 보입니다. 씬을 초기화할 때까지 실제 플레이어는 숨겨집니다.",
   "pz.failed": "지금은 이 캐릭터에 포즈를 적용할 수 없습니다.",

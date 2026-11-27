@@ -1,7 +1,7 @@
 using System;
-using System.Collections;
 using System.Collections.Generic;
 using Stellar.Abstractions.Domain;
+using Stellar.Abstractions.Services;
 
 namespace Stellar.PhotoStudio.Posing;
 
@@ -18,7 +18,8 @@ internal sealed class PickerRow
     /// <summary>What the framework said about them — handed to the controller on a pick so it needs no new search.</summary>
     public PersonInfo? Info { get; private set; }
 
-    internal string? Caption, CaptionLoading, Text, TextMarked;
+    internal string? Caption, CaptionLoading;
+    internal ComboRow? Combo, ComboMarked;
 
     public void Set(EntityId id, string name, PersonKind kind, bool self, int metres, PersonInfo? info)
     {
@@ -28,42 +29,43 @@ internal sealed class PickerRow
         ClearTexts();
     }
 
-    internal void ClearTexts() => Caption = CaptionLoading = Text = TextMarked = null;
+    internal void ClearTexts()
+    {
+        Caption = CaptionLoading = null;
+        Combo = ComboMarked = null;
+    }
 }
 
 /// <summary>Makes the picker's strings (the plugin: localized, theme-coloured rich text).</summary>
 internal interface IPersonPickerText
 {
     /// <summary>A new instance whenever the language or the theme colours change — every cached text is then rebuilt.
-    /// Read on every option read, so it must be O(1) and allocation-free while nothing changed.</summary>
+    /// Read on every caption read, so it must be O(1) and allocation-free while nothing changed.</summary>
     object Style { get; }
-    /// <summary>The trigger caption: name · kind (· loading) — no distance, it would change every second.</summary>
+    /// <summary>The closed pill's caption: name · kind (· loading) — no distance, it would change every second.</summary>
     string Caption(PickerRow row, bool loading);
-    /// <summary>A list row: name · kind · 12 m, with the marker after it when <paramref name="marked"/>.</summary>
-    string Row(PickerRow row, bool marked);
+    /// <summary>A list row: label name · kind, search key = the plain name, "12 m" on the right, the accent dot when
+    /// <paramref name="marked"/>.</summary>
+    ComboRow Row(PickerRow row, bool marked);
 }
 
 /// <param name="NearbyPeople">IPosing.NearbyPeople (you first, then by distance; allocates — called ≤ once a second).</param>
 /// <param name="SubjectInfo">What the controller knows of the selected person (null = never resolved).</param>
 /// <param name="SubjectName">Name for a selected person nobody resolved (picked beyond every search).</param>
-/// <param name="Marked">The row marker: a person light / rim on (Lights) or a pose (Pose).</param>
+/// <param name="Marked">The row dot: a person light / rim on (Lights) or a pose (Pose).</param>
 /// <param name="NowMs">A monotonic clock in milliseconds.</param>
 internal sealed record PersonPickerPorts(Func<float, IReadOnlyList<PersonInfo>> NearbyPeople, Func<EntityId> LocalId,
     Func<EntityId> Subject, Func<PersonInfo?> SubjectInfo, Func<string> SubjectName, Func<bool> Loading,
     Action<PickerRow> Select, Func<EntityId, bool> Marked, Func<long> NowMs, IPersonPickerText Text);
 
 /// <summary>
-/// The Person bar's ‹ [list] › (approved prototype "person picker", option A): You first, then the selected person when
-/// they are not among the nearby people (picked far away with the free camera), then everyone within
-/// <see cref="PosingController.PeopleRadius"/> by distance. ‹ › step through the same order.
-/// <para>Feeds a framework <c>DropdownElement</c> (fw 2.35), whose trigger caption IS <c>Options()[Selected()]</c>,
-/// read every refresh, and whose popup reads <c>Options()</c> ONCE when it opens and builds every row from it (so rows
-/// never move while it is open). Two things follow. (1) The caption must show no distance but the selected row must:
-/// the caption only ever reads the selected index, the popup reads every index from 0 up — so a read of any other
-/// index means "the popup is building", and the selected row then gets its row text. Only when YOU are selected (row 0,
-/// read first by both) is the popup row the caption form (no marker). (2) The pick comes back as an index into the
-/// list the popup was built from, which a later refresh may have changed: that list is pinned on its first popup read
-/// and the next refresh writes the other buffer, so the index always maps to the row the user clicked.</para>
+/// The Person bar's ‹ [search list] › (approved prototypes "person picker" option A and "fw-combobox" mode 1): You
+/// first, then the selected person when they are not among the nearby people (picked far away with the free camera),
+/// then everyone within <see cref="PosingController.PeopleRadius"/> by distance. ‹ › step through the same order.
+/// <para>Feeds a framework <c>ComboBoxElement</c> (Pick mode, fw 2.36): <see cref="Caption"/> is polled every refresh,
+/// <see cref="Rows"/> is read ONCE when the list opens (then <see cref="Selected"/>), and the pick comes back as an
+/// index into that snapshot. A later refresh may reorder the live list while the list is open, so <see cref="Rows"/>
+/// pins the rows it handed out and <see cref="Pick"/> maps through them.</para>
 /// Refreshes at most once per <see cref="RefreshMs"/> (only while the bar is drawn — the caption read drives it) or
 /// when the selection changes. Main thread.
 /// </summary>
@@ -72,53 +74,76 @@ internal sealed class PersonPicker
     public const long RefreshMs = 1000;
 
     private readonly PersonPickerPorts _p;
-    private readonly Snapshot _a, _b;
+    private readonly List<PickerRow> _live = new();
+    private int _liveSelected;
+    // The snapshot the open list was built from (reused: the framework copies the rows into its views on open, and the
+    // next Rows() is the next open).
+    private readonly List<PickerRow> _pinned = new();
+    private readonly List<ComboRow> _pinnedCombo = new();
+    private int _pinnedSelected = -1;
     private readonly Dictionary<long, PickerRow> _pool = new();
     private readonly List<long> _pruneScratch = new();
-    private Snapshot _live;
-    private Snapshot? _pinned;
     private long _refreshedAt;
     private bool _built;
     private EntityId _builtFor;
-    private bool _scanning;
     private object? _style;
 
-    public PersonPicker(PersonPickerPorts ports)
-    {
-        _p = ports;
-        _a = new Snapshot(this);
-        _b = new Snapshot(this);
-        _live = _a;
-    }
+    public PersonPicker(PersonPickerPorts ports) => _p = ports;
 
-    /// <summary>The dropdown's options (refreshed here when stale; O(1) otherwise).</summary>
-    public IReadOnlyList<string> Options()
+    /// <summary>The closed pill's caption (refreshes the list when stale; O(1) and allocation-free otherwise).</summary>
+    public string Caption()
     {
         RefreshIfStale();
-        _scanning = false;   // a fresh read: the caption, or a popup about to build
-        return _live;
+        SyncStyle();
+        if (_live.Count == 0) return "";
+        var row = _live[_liveSelected];
+        if (_p.Loading()) return row.CaptionLoading ??= _p.Text.Caption(row, true);
+        return row.Caption ??= _p.Text.Caption(row, false);
     }
 
-    /// <summary>The selected row of the list <see cref="Options"/> last returned (never refreshes: the caption reads
-    /// <c>Options()</c> then this, and both must describe the same list).</summary>
-    public int Selected() => _live.SelectedIndex;
+    /// <summary>The list rows, read when the list opens — the snapshot <see cref="Pick"/> and <see cref="Selected"/>
+    /// index.</summary>
+    public IReadOnlyList<ComboRow> Rows()
+    {
+        RefreshIfStale();
+        SyncStyle();
+        _pinned.Clear();
+        _pinnedCombo.Clear();
+        foreach (var row in _live)
+        {
+            _pinned.Add(row);
+            _pinnedCombo.Add(_p.Marked(row.Id)
+                ? row.ComboMarked ??= _p.Text.Row(row, true)
+                : row.Combo ??= _p.Text.Row(row, false));
+        }
+        _pinnedSelected = _liveSelected;
+        return _pinnedCombo;
+    }
 
-    /// <summary>The dropdown's pick: an index into the list the popup was built from.</summary>
+    /// <summary>The selected row of the snapshot <see cref="Rows"/> last returned (the framework reads it right after).</summary>
+    public int Selected() => _pinnedSelected;
+
+    /// <summary>The list's pick: an index into the snapshot the open list was built from.</summary>
     public void Pick(int index)
     {
-        var from = _pinned ?? _live;
-        _pinned = null;
-        if (index >= 0 && index < from.Rows.Count) _p.Select(from.Rows[index]);
+        if (index >= 0 && index < _pinned.Count) _p.Select(_pinned[index]);
     }
 
     /// <summary>‹ › — the previous / next row of the list as it would open now, wrapping.</summary>
     public void Step(int direction)
     {
         RefreshIfStale();
-        var rows = _live.Rows;
-        if (rows.Count == 0) return;
-        var n = rows.Count;
-        _p.Select(rows[((_live.SelectedIndex + Math.Sign(direction)) % n + n) % n]);
+        var n = _live.Count;
+        if (n == 0) return;
+        _p.Select(_live[((_liveSelected + Math.Sign(direction)) % n + n) % n]);
+    }
+
+    private void SyncStyle()
+    {
+        var style = _p.Text.Style;
+        if (ReferenceEquals(style, _style)) return;
+        _style = style;
+        foreach (var r in _pool.Values) r.ClearTexts();
     }
 
     private void RefreshIfStale()
@@ -129,10 +154,7 @@ internal sealed class PersonPicker
         _built = true;
         _builtFor = subject;
         _refreshedAt = now;
-        // Never rewrite the list an open popup was built from — its pick indexes it.
-        var into = _pinned == _live ? (_live == _a ? _b : _a) : _live;
-        Fill(into, subject);
-        _live = into;
+        Fill(subject);
     }
 
     private EntityId SubjectOrSelf()
@@ -141,9 +163,9 @@ internal sealed class PersonPicker
         return s.IsNone ? _p.LocalId() : s;
     }
 
-    private void Fill(Snapshot snap, EntityId subject)
+    private void Fill(EntityId subject)
     {
-        var rows = snap.Rows;
+        var rows = _live;
         rows.Clear();
         var self = _p.LocalId();
         var people = _p.NearbyPeople(PosingController.PeopleRadius);
@@ -167,9 +189,9 @@ internal sealed class PersonPicker
             if (q.Kind == PersonKind.Self || q.Id == self) continue;
             rows.Add(Row(q.Id, q.Name, q.Kind, false, Metres(q.Distance), q));
         }
-        snap.SelectedIndex = 0;
+        _liveSelected = 0;
         for (var i = 0; i < rows.Count; i++)
-            if (rows[i].Id == subject) { snap.SelectedIndex = i; break; }
+            if (rows[i].Id == subject) { _liveSelected = i; break; }
         PrunePool();
     }
 
@@ -185,61 +207,17 @@ internal sealed class PersonPicker
     // Town can show dozens of passers-by over a session: drop rows neither list holds once the pool is well over them.
     private void PrunePool()
     {
-        if (_pool.Count <= _a.Rows.Count + _b.Rows.Count + 32) return;
+        if (_pool.Count <= _live.Count + _pinned.Count + 32) return;
         _pruneScratch.Clear();
         foreach (var id in _pool.Keys)
-            if (!Holds(_a, id) && !Holds(_b, id)) _pruneScratch.Add(id);
+            if (!Holds(_live, id) && !Holds(_pinned, id)) _pruneScratch.Add(id);
         foreach (var id in _pruneScratch) _pool.Remove(id);
     }
 
-    private static bool Holds(Snapshot s, long id)
+    private static bool Holds(List<PickerRow> rows, long id)
     {
-        foreach (var r in s.Rows)
+        foreach (var r in rows)
             if (r.Id.Value == id) return true;
         return false;
-    }
-
-    private string TextAt(Snapshot s, int i)
-    {
-        var row = s.Rows[i];
-        var style = _p.Text.Style;
-        if (!ReferenceEquals(style, _style))
-        {
-            _style = style;
-            foreach (var r in _pool.Values) r.ClearTexts();
-        }
-        if (i != s.SelectedIndex && !_scanning)
-        {
-            _scanning = true;   // only the popup reads a row other than the selected one
-            _pinned = s;
-        }
-        var popup = _scanning;
-        if (i == s.Rows.Count - 1) _scanning = false;   // the popup's last read
-        if (!popup)
-        {
-            if (_p.Loading()) return row.CaptionLoading ??= _p.Text.Caption(row, true);
-            return row.Caption ??= _p.Text.Caption(row, false);
-        }
-        return _p.Marked(row.Id) ? row.TextMarked ??= _p.Text.Row(row, true) : row.Text ??= _p.Text.Row(row, false);
-    }
-
-    /// <summary>One list buffer, handed to the framework as its options.</summary>
-    private sealed class Snapshot : IReadOnlyList<string>
-    {
-        private readonly PersonPicker _owner;
-        public readonly List<PickerRow> Rows = new();
-        public int SelectedIndex;
-
-        public Snapshot(PersonPicker owner) => _owner = owner;
-
-        public int Count => Rows.Count;
-        public string this[int index] => _owner.TextAt(this, index);
-
-        public IEnumerator<string> GetEnumerator()
-        {
-            for (var i = 0; i < Rows.Count; i++) yield return this[i];
-        }
-
-        IEnumerator IEnumerable.GetEnumerator() => GetEnumerator();
     }
 }

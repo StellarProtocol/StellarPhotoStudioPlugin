@@ -1,18 +1,23 @@
 using System.Collections.Generic;
 using Stellar.Abstractions.Domain;
+using Stellar.Abstractions.Services;
 using Stellar.PhotoStudio.Posing;
 using Xunit;
 
 namespace Stellar.PhotoStudio.Tests.Posing;
 
-// Person picker (approved prototype "person picker", option A): order, the trigger-vs-row texts, the pinned list.
+// Person picker (approved prototypes "person picker" option A + "fw-combobox" mode 1): order, caption vs row texts,
+// the open-list snapshot.
 public sealed class PersonPickerTests
 {
     private sealed class Text : IPersonPickerText
     {
         public object Style { get; set; } = new();
         public string Caption(PickerRow r, bool loading) => (r.Self ? "You" : r.Name) + (loading ? " ~" : "");
-        public string Row(PickerRow r, bool marked) => (r.Self ? "You" : r.Name + " " + r.Metres + "m") + (marked ? " *" : "");
+        public ComboRow Row(PickerRow r, bool marked) => new(r.Self ? "You" : r.Name + " " + r.Metres + "m")
+        {
+            SearchKey = r.Self ? "You" : r.Name, Dot = marked ? new ColorRgba(0f, 1f, 0f, 1f) : null,
+        };
     }
 
     private sealed class Rig
@@ -34,17 +39,14 @@ public sealed class PersonPickerTests
             _ => { Reads++; return new List<PersonInfo>(People); }, () => new EntityId(1), () => Subject, () => Known,
             () => "Far?", () => false, r => Subject = r.Id, id => Marked.Contains(id.Value), () => Now, new Text()));
 
-        public string Caption()
-        {
-            var o = Picker.Options();
-            return o[Picker.Selected()];
-        }
+        public string Caption() => Picker.Caption();
 
+        // What the framework does when the list opens: Rows() once, then Selected(). A dotted row reads "label *".
         public List<string> Open()
         {
-            var o = Picker.Options();
+            var o = Picker.Rows();
             var rows = new List<string>();
-            for (var i = 0; i < o.Count; i++) rows.Add(o[i]);
+            for (var i = 0; i < o.Count; i++) rows.Add(o[i].Label + (o[i].Dot != null ? " *" : ""));
             return rows;
         }
     }
@@ -76,7 +78,7 @@ public sealed class PersonPickerTests
     }
 
     [Fact]
-    public void The_marker_shows_in_rows_only()
+    public void The_dot_shows_in_rows_only()
     {
         var r = new Rig { Subject = new EntityId(2) };
         r.Marked.Add(2);
@@ -86,13 +88,22 @@ public sealed class PersonPickerTests
     }
 
     [Fact]
-    public void A_pick_maps_to_the_list_the_popup_was_built_from()
+    public void Rows_are_built_once_and_reused_on_the_next_open()
+    {
+        var r = new Rig { Subject = new EntityId(2) };
+        var first = r.Picker.Rows()[1];
+        Assert.Equal("Celia", first.SearchKey);
+        Assert.Same(first, r.Picker.Rows()[1]);
+    }
+
+    [Fact]
+    public void A_pick_maps_to_the_list_the_open_list_was_built_from()
     {
         var r = new Rig();
-        r.Open();                       // You, Celia, Mira — pinned
+        r.Open();                       // You, Celia, Mira — the snapshot
         r.People.Insert(1, new PersonInfo(new EntityId(4), "Zed", PersonKind.Player, 1f));
         r.Now += PersonPicker.RefreshMs;
-        r.Caption();                    // a later refresh while the popup is open (writes the other buffer)
+        r.Caption();                    // a later refresh while the list is open (reorders the live list)
         r.Picker.Pick(2);               // the user clicked "Mira"
         Assert.Equal(new EntityId(3), r.Subject);
     }
