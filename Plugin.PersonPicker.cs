@@ -12,12 +12,9 @@ namespace Stellar.PhotoStudio;
 public sealed partial class Plugin
 {
     private const int PersonListRows = 8;   // the rest scroll (prototype A)
-    // ⚠️ A ComboBoxElement is fixed-width (fw 2.36: its pill / field LayoutElement is flexibleWidth 0), so a Weight
-    // cell does NOT stretch it the way it stretched the Pill DropdownElement. Summed from the layout constants (not yet
-    // measured in-game): panel 600 − body pad 24 − rail 64 − gap 8 − scroll inset 9 − section pad 20 − bar pad 8
-    // − ‹ › 56 − gaps 16 ≈ 395 px. A few px under that, and the row is centred so any slack splits evenly at the two
-    // ends. The list takes the same width (wider than the prototype's 322 px list, so no ListWidth).
-    private const float PersonComboW = 384f;
+    // The combo's minimum width: the Weight cell stretches it over the whole space between ‹ › (fw 2.36 combo.2+, like
+    // the Pill dropdown), and its list follows the rendered pill width (no ListWidth).
+    private const float PersonComboMinW = 160f;
     private PersonPicker? _posePicker, _lightsPicker;
     private PersonPickerText? _pickerText;
 
@@ -28,13 +25,13 @@ public sealed partial class Plugin
     private HudElement PersonBar(PersonPicker picker) => new BubbleElement(new RowElement(new HudElement[]
         {
             IconButton("‹", () => picker.Step(-1), surface: TileColor),
-            new ComboBoxElement(ComboBoxMode.Pick, picker.Rows, PersonComboW)
+            new CellElement(new ComboBoxElement(ComboBoxMode.Pick, picker.Rows, PersonComboMinW)
             {
                 Caption = picker.Caption, Selected = picker.Selected, OnPick = picker.Pick,
                 Placeholder = Loc("pz.search"), EmptyText = Loc("pz.noMatch"), MaxVisibleRows = PersonListRows,
-            },
+            }, Weight: 1f),
             IconButton("›", () => picker.Step(1), surface: TileColor),
-        }, Gap: 8f, Justify: RowJustify.Center))
+        }, Gap: 8f))
     {
         FillColorFn = () => Fade(TileColor()), CornerRadius = TileRadius, PaddingX = 4f, PaddingY = 4f,
     };
