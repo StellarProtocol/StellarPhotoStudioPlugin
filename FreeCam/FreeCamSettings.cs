@@ -22,6 +22,7 @@ internal sealed class FreeCamSettings
     internal const VisibilityLayers DefaultEntryHides = VisibilityLayers.GameHud | VisibilityLayers.Nameplates;
     private const string EntryHidesKey = "freecam.entryHideLayers";
     private const string LegacyEntryHidesKey = "freecam.entryHides";   // 1.1.0 dev builds: one bool over the default set
+    private const string PoseFilterKey = "freecam.poseFilter";
 
     private readonly IConfigSection _cfg;
     private readonly List<int> _favourites;
@@ -41,6 +42,7 @@ internal sealed class FreeCamSettings
         PoseOpen = cfg.Get("ui.freecam.poseOpen", true);
         SceneOpen = cfg.Get("ui.freecam.sceneOpen", true);
         _favourites = ParseIds(cfg.Get("freecam.favourites", "") ?? "");
+        PoseFilter = LoadPoseFilter(cfg);
     }
 
     public float MoveSpeed { get; private set; }
@@ -56,6 +58,8 @@ internal sealed class FreeCamSettings
     public bool PoseOpen { get; private set; }
     public bool SceneOpen { get; private set; }
     public IReadOnlyList<int> Favourites => _favourites;
+    /// <summary>The Pose list's [All | Mine | NPC] filter (approved prototype "photostudio-all-poses" A); default All.</summary>
+    public PoseSource PoseFilter { get; private set; }
     public RigTuning Tuning => new(MoveSpeed, Sensitivity, Smoothing, InvertY, Leash);
 
     public void SetMoveSpeed(float v, bool save) { MoveSpeed = Math.Clamp(v, MinSpeed, MaxSpeed); if (save) SaveSliders(); }
@@ -88,6 +92,13 @@ internal sealed class FreeCamSettings
     public void SetPoseOpen(bool open) { PoseOpen = open; Store("ui.freecam.poseOpen", open); }
     public void SetSceneOpen(bool open) { SceneOpen = open; Store("ui.freecam.sceneOpen", open); }
 
+    public void SetPoseFilter(PoseSource source)
+    {
+        if (source == PoseFilter) return;
+        PoseFilter = source;
+        Store(PoseFilterKey, (int)source);
+    }
+
     public bool IsFavourite(int id) => _favourites.Contains(id);
 
     public void ToggleFavourite(int id)
@@ -108,6 +119,13 @@ internal sealed class FreeCamSettings
         var saved = cfg.Get(EntryHidesKey, -1);
         if (saved >= 0) return (VisibilityLayers)saved & EntryHideChoices;
         return cfg.Get(LegacyEntryHidesKey, true) ? DefaultEntryHides : VisibilityLayers.None;
+    }
+
+    /// <summary>The saved filter; an unknown value (e.g. a removed NPC option) falls back to All.</summary>
+    private static PoseSource LoadPoseFilter(IConfigSection cfg)
+    {
+        var saved = cfg.Get(PoseFilterKey, (int)PoseSource.All);
+        return Enum.IsDefined(typeof(PoseSource), saved) ? (PoseSource)saved : PoseSource.All;
     }
 
     private static List<int> ParseIds(string csv)

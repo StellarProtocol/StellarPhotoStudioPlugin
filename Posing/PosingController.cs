@@ -122,6 +122,17 @@ internal sealed class PosingController
         _host.SetSubject(person);
     }
 
+    /// <summary>Selects a person the picker list already found (Posing/PersonPicker.cs) — remembered first, so selecting
+    /// them costs no new people search.</summary>
+    public void Select(PersonInfo person)
+    {
+        _known[person.Id.Value] = person;
+        Select(person.Id);
+    }
+
+    /// <summary>Whether <paramref name="person"/> is posed now (the Pose section's picker marker).</summary>
+    public bool IsPosed(EntityId person) => _targets.TryGetValue(person.Value, out var t) && IsPosed(t.State);
+
     /// <summary>With nobody selected (start, or after <see cref="Clear"/>), selects yourself. Cheap: a no-op once someone
     /// is selected.</summary>
     public void EnsureSubject()
@@ -256,11 +267,18 @@ internal sealed class PosingController
 
     public void CycleExpression(int direction)
     {
+        var n = Expressions.Count + 1;   // "none" (−1) sits before the first expression
+        SelectExpression(((State.ExpressionIndex + 1 + Math.Sign(direction)) % n + n) % n - 1);
+    }
+
+    /// <summary>The expression list's pick: <paramref name="index"/> into <see cref="Expressions"/>, −1 = none (clamped
+    /// to −1…Count−1), applied like ‹ › (id 0 clears it).</summary>
+    public void SelectExpression(int index)
+    {
         var list = Expressions;
         if (list.Count == 0 || Target() is not { } t) return;
         var s = State;
-        var n = list.Count + 1;   // "none" (−1) sits before the first expression
-        s.ExpressionIndex = ((s.ExpressionIndex + 1 + Math.Sign(direction)) % n + n) % n - 1;
+        s.ExpressionIndex = Math.Clamp(index, -1, list.Count - 1);
         t.SetExpression(s.ExpressionIndex < 0 ? 0 : list[s.ExpressionIndex].Id, s.Hold);
     }
 

@@ -5,31 +5,40 @@ using Stellar.PhotoStudio.FreeCam;
 
 namespace Stellar.PhotoStudio;
 
-// The Pose section's pose list (the 1.1 Pose list — search, ★ favourites, a virtual list of the unlocked emotes; filter
-// in FreeCam/EmoteFilter.cs, tested). Rows are house list tiles: [★ / ☆] [name], the current pose highlighted.
+// The Pose section's pose list (the 1.1 Pose list — search, [All | Mine | NPC] filter, ★ favourites, a virtual list; filter
+// in FreeCam/EmoteFilter.cs, tested). Rows are house list tiles: [★ / ☆] [name] [not owned], the current pose highlighted
+// (approved prototype "photostudio-all-poses" option A; the NPC segment is an in-game test option).
 public sealed partial class Plugin
 {
     private const int EmotePoolSize = 10;     // 8 visible rows + margin for a part-scrolled row
     private const int EmoteVisibleRows = 8;
+    private static readonly string[] PoseFilterKeys = { "ps.pose.filter.all", "ps.pose.filter.mine", "ps.pose.filter.npc" };
+    private static readonly float[] PoseFilterSegW = { 44f, 56f, 40f };
+    private const float PoseSearchMinW = 180f;   // the cell stretches it; leaves room for the label and the filter
 
     private string _emoteQuery = "";
     private List<EmoteInfo> _emoteView = new();
     private bool _emoteListDirty = true;
     private bool _emoteScrollReset;
     private int _emoteFirst;
+    // Unlocked ids for the "not owned" marks: refilled when the emote lists change (_onEmotesChanged), never per row.
+    private readonly HashSet<int> _ownedEmotes = new();
+    private bool _ownedDirty = true;
 
     private HudElement PoseList() => new ColumnElement(new HudElement[]
     {
         new RowElement(new HudElement[]
         {
             RowLabel("fc.search", null, RowLabelW),
-            new CellElement(new InputElement(() => _emoteQuery, SetEmoteQuery, Width: 240f, OnChange: SetEmoteQuery)
+            new CellElement(new InputElement(() => _emoteQuery, SetEmoteQuery, Width: PoseSearchMinW, OnChange: SetEmoteQuery)
                 { Placeholder = Loc("ps.pose.searchHint") }, Weight: 1f),
+            Segmented(PoseFilterKeys, PoseFilterSegW, () => (int)_fcSettings.PoseFilter, i => SetPoseFilter((PoseSource)i)),
         }, Gap: RowGap),
         new ConditionalElement(() => EmoteView().Count > 0,
             new VirtualListElement(() => EmoteView().Count, ListRowPitch, BuildEmotePool(), first => _emoteFirst = first,
                 Height: ListHeight(EmoteVisibleRows)) { ResetScroll = TakeEmoteScrollReset },
-            NoteLine(() => _services.Emotes.Unlocked.Count == 0 ? T("fc.pose.none") : T("fc.pose.empty"))),
+            NoteLine(() => EmoteFilter.SourceEmpty(_fcSettings.PoseFilter, _services.Emotes.All, _services.Emotes.Unlocked)
+                ? T("fc.pose.none") : T("fc.pose.empty"))),
     }, Gap: 6f);
 
     private HudElement[] BuildEmotePool()
@@ -39,8 +48,8 @@ public sealed partial class Plugin
         return pool;
     }
 
-    // [★ amber / ☆ muted] [name, the whole rest of the row clicks to pose]. Plain-text stars (they draw in the 14 px
-    // menu face; bold ★ is untrusted — KB §6).
+    // [★ amber / ☆ muted] [name, the whole rest of the row clicks to pose] [muted "not owned", All only]. Plain-text stars
+    // (they draw in the 14 px menu face; bold ★ is untrusted — KB §6).
     private HudElement EmoteRow(int slot) => ListSlot(ListTile(new RowElement(new HudElement[]
     {
         new SpacerElement(0f, ListTileH),
@@ -49,9 +58,22 @@ public sealed partial class Plugin
             OnClick: () => ToggleFavouriteAt(slot)) { Bare = true },
         new CellElement(new SelectableElement(new TextElement(() => EmoteAt(slot)?.Name ?? "", Color: () => TextColor(), NoWrap: true)
             { Ellipsize = true }, OnClick: () => PlayEmoteAt(slot)) { Bare = true }, Weight: 1f),
+        new TextElement(() => NotOwnedAt(slot) ? T("ps.pose.notOwned") : "", Color: () => MutedColor(), Align: TextAlign.Right,
+            NoWrap: true, FontSize: CaptionFont),
     }, Gap: 4f), selected: () => EmoteAt(slot) is { } e && _posingCtl.State.Action?.Id == e.Id));
 
     private bool IsFavouriteAt(int slot) => EmoteAt(slot) is { } e && _fcSettings.IsFavourite(e.Id);
+
+    private bool NotOwnedAt(int slot)
+    {
+        if (EmoteAt(slot) is not { } e) return false;
+        if (_ownedDirty)
+        {
+            EmoteFilter.FillOwned(_ownedEmotes, _services.Emotes.Unlocked);
+            _ownedDirty = false;
+        }
+        return EmoteFilter.ShowsNotOwned(_fcSettings.PoseFilter, e, _ownedEmotes);
+    }
 
     private EmoteInfo? EmoteAt(int slot)
     {
@@ -63,9 +85,25 @@ public sealed partial class Plugin
     private List<EmoteInfo> EmoteView()
     {
         if (!_emoteListDirty) return _emoteView;
-        _emoteView = EmoteFilter.Apply(_services.Emotes.Unlocked, _emoteQuery, _fcSettings.Favourites);
+        _emoteView = EmoteFilter.Apply(_fcSettings.PoseFilter, _services.Emotes.All, _services.Emotes.Unlocked, _emoteQuery,
+            _fcSettings.Favourites);
         _emoteListDirty = false;
         return _emoteView;
+    }
+
+    /// <summary>Unlocked or All changed (the framework re-reads both on login / zone change).</summary>
+    private void OnEmotesChanged()
+    {
+        _emoteListDirty = true;
+        _ownedDirty = true;
+    }
+
+    private void SetPoseFilter(PoseSource source)
+    {
+        if (source == _fcSettings.PoseFilter) return;
+        _fcSettings.SetPoseFilter(source);
+        _emoteListDirty = true;
+        _emoteScrollReset = true;
     }
 
     private void SetEmoteQuery(string q)
@@ -90,7 +128,8 @@ public sealed partial class Plugin
         _emoteListDirty = true;
     }
 
-    /// <summary>An emote row poses the selected person (spec 2026-10-02 § 3); refusals are reported by the controller.</summary>
+    /// <summary>An emote row poses the selected person (spec 2026-10-02 § 3); refusals are reported by the controller. Any
+    /// pose from All plays locally (framework 2.36.0: no unlock check on posing).</summary>
     private void PlayEmoteAt(int slot)
     {
         if (EmoteAt(slot) is not { } e) return;

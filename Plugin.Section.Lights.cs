@@ -97,7 +97,7 @@ public sealed partial class Plugin
 
     private HudElement[] PersonLightBody() => new HudElement[]
     {
-        PersonBar(),   // Plugin.Section.Pose.cs — the same ‹ name kind › selection as the Pose section
+        PersonBar(LightsPicker),   // Plugin.PersonPicker.cs — the same ‹ [list] › selection as the Pose section
         SettingToggle("lt.keyOn", () => _lights.SelectedPersonLight.KeyOn, on => _lights.SetKeyOn(on),
             new HelpKeys("lt.keyOn", "lt.help.key", SecLights, "lt.group.person")),
         LightSlider("lt.keyDirection", () => _lights.SelectedPersonLight.KeyDirection, v => _lights.SetKeyDirection(v), -180f, 180f,

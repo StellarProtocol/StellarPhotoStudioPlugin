@@ -26,14 +26,16 @@ public sealed partial class Plugin
         _freeCam.LampKey += OnLampKey;
         _onFreeCamCombatEvent = OnFreeCamCombatEvent;
         _services.CombatEvents.CombatEventOccurred += _onFreeCamCombatEvent;
-        _onEmotesChanged = () => _emoteListDirty = true;
+        _onEmotesChanged = OnEmotesChanged;   // Plugin.Emotes.cs
         _services.Emotes.UnlockedChanged += _onEmotesChanged;
+        _services.Emotes.AllChanged += _onEmotesChanged;
     }
 
     private void StopFreeCamera()
     {
         _services.CombatEvents.CombatEventOccurred -= _onFreeCamCombatEvent;
         _services.Emotes.UnlockedChanged -= _onEmotesChanged;
+        _services.Emotes.AllChanged -= _onEmotesChanged;
         _freeCam.StateChanged -= OnFreeCamStateChanged;
         _freeCam.LampKey -= OnLampKey;
         _freeCam.Dispose();
