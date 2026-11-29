@@ -66,6 +66,24 @@ public sealed class FreeCamLangTests
         }
     }
 
+    // The Pose list's [All | Mine | NPC] filter + "not owned" (approved prototype "photostudio-all-poses" A), in every
+    // shipped locale — discovered from Lang\ so a new language is checked too.
+    [Fact]
+    public void The_pose_filter_keys_exist_in_every_locale()
+    {
+        var codes = Directory.GetFiles(Root, "*.json").Select(Path.GetFileNameWithoutExtension).ToArray();
+        Assert.Contains("ko", codes);
+        foreach (var code in codes)
+        {
+            var cat = Load(code!);
+            foreach (var key in new[] { "ps.pose.filter.all", "ps.pose.filter.mine", "ps.pose.filter.npc", "ps.pose.notOwned" })
+            {
+                Assert.True(cat.TryGetProperty(key, out var v), $"{code} lacks {key}");
+                Assert.False(string.IsNullOrWhiteSpace(v.GetString()), $"{code}.{key} is empty");
+            }
+        }
+    }
+
     private static JsonElement Load(string code) =>
         JsonDocument.Parse(File.ReadAllText(Path.Combine(Root, code + ".json"))).RootElement;
 }
