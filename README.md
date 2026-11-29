@@ -13,7 +13,7 @@ and `IHotkeys.MigrateSavedBinding` for the hide-all key move; 2.15.0 adds `IPosi
 camera — you live, other players as a local copy, NPCs as a stand-in model; 2.17.0 adds `IReShade` and checked
 plugin downloads; 2.18.0 adds `XYPadElement` for the Head/Eyes aim grid; 2.20.0 adds the game photo screen's full
 hide list as `VisibilityLayers`, `IHotkeys.IsActionHeld` and the `[` `]` `\` keys; 2.22.0 hands game-UI clicks back
-to the game in the free camera; 2.34.0 adds the theme status colours and tinted, crisp images for the house-style panel; 2.35.0 lets Esc close the panel's Keys and More pop-ups; 2.36.0 adds the searchable person list).
+to the game in the free camera; 2.34.0 adds the theme status colours and tinted, crisp images for the house-style panel; 2.35.0 lets Esc close the panel's Keys and More pop-ups; 2.36.0 adds the searchable person list, every pose in the game and keeps the glow from bright lights in photos).
 
 **Hide list and field of view (1.7.0).** The Capture tab mirrors the game photo screen's hide list, in its order: Me, My
 own Spirit Echo, Other adventurers, Non-players, Enemy, Weapon, Friends, Party, Guild, Collectible, Other Spirit Echo.
