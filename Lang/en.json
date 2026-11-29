@@ -252,6 +252,7 @@
   "pz.kind.npc": "NPC",
   "pz.loading": "loading…",
   "pz.search": "Search people",
+  "pz.searchExpr": "Search expressions",
   "pz.noMatch": "No matches",
   "pz.hint.select": "Click a character to select · Backspace for you",
   "pz.note.copy": "Posing a local copy — only you see it. The real player is hidden until you reset the scene.",

@@ -267,11 +267,18 @@ internal sealed class PosingController
 
     public void CycleExpression(int direction)
     {
+        var n = Expressions.Count + 1;   // "none" (−1) sits before the first expression
+        SelectExpression(((State.ExpressionIndex + 1 + Math.Sign(direction)) % n + n) % n - 1);
+    }
+
+    /// <summary>The expression list's pick: <paramref name="index"/> into <see cref="Expressions"/>, −1 = none (clamped
+    /// to −1…Count−1), applied like ‹ › (id 0 clears it).</summary>
+    public void SelectExpression(int index)
+    {
         var list = Expressions;
         if (list.Count == 0 || Target() is not { } t) return;
         var s = State;
-        var n = list.Count + 1;   // "none" (−1) sits before the first expression
-        s.ExpressionIndex = ((s.ExpressionIndex + 1 + Math.Sign(direction)) % n + n) % n - 1;
+        s.ExpressionIndex = Math.Clamp(index, -1, list.Count - 1);
         t.SetExpression(s.ExpressionIndex < 0 ? 0 : list[s.ExpressionIndex].Id, s.Hold);
     }
 

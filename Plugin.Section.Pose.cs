@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using Stellar.Abstractions.Domain;
 using Stellar.Abstractions.Services;
 using Stellar.PhotoStudio.Posing;
@@ -6,8 +7,8 @@ using Stellar.PhotoStudio.Posing;
 namespace Stellar.PhotoStudio;
 
 // Pose section (NEW in 2.0.0 — the 1.x Camera › Person fold; posing spec 2026-10-02 § 3, approved prototype "Pose"):
-// PERSON ‹ [person list] ›, POSE (picker + pause/play + restart, the search / ★ favourites list, Moment), EXPRESSION (‹ name ›
-// + Hold), HEAD AND EYES (Default | Lens | Free + Lock; the aim pad in Free) and ROTATE + Reset this person. Posing works
+// PERSON ‹ [person list] ›, POSE (picker + pause/play + restart, the search / ★ favourites list, Moment), EXPRESSION (‹ [search
+// list] › + Hold), HEAD AND EYES (Default | Lens | Free + Lock; the aim pad in Free) and ROTATE + Reset this person. Posing works
 // with the free camera off (scene-stays spec § 5); only being out of the world turns it off. The pose list is
 // Plugin.Emotes.cs. Every control is a lambda read when it fires.
 public sealed partial class Plugin
@@ -19,6 +20,9 @@ public sealed partial class Plugin
     private static readonly LookMode[] LookModes = { LookMode.Default, LookMode.Lens, LookMode.Free };
     private static readonly float[] LookSegW = { 72f, 44f, 44f };
     private static readonly float[] AimStepSegW = { 48f, 56f, 56f };
+    // Narrower than the person combo's minimum: this row also holds Hold and ?. The cell still stretches it.
+    private const float ExpressionComboMinW = 100f;
+    private readonly ExpressionRows _expressionRows = new();
     private bool _poseListOpen;
 
     private HudElement BuildPoseSection() => new ConditionalElement(() => _services.Posing.IsAvailable,
@@ -66,14 +70,14 @@ public sealed partial class Plugin
         new RowElement(new HudElement[]
         {
             IconButton("‹", () => _posingCtl.CycleExpression(-1), enabled: PoseEnabled),
-            new CellElement(new BubbleElement(new RowElement(new HudElement[]
-                {
-                    new SpacerElement(0f, PillH),
-                    new CellElement(new TextElement(ExpressionLabel, Color: () => PoseEnabled() ? TextColor() : MutedColor(),
-                        Align: TextAlign.Center, NoWrap: true) { Ellipsize = true }, Weight: 1f),
-                }, Gap: 0.01f))
+            // The searchable list (approved prototype "photostudio-expression-picker"; the person picker's Pick-mode combo,
+            // Plugin.PersonPicker.cs): row 0 = None, row i = expression i − 1, so a pick goes the ‹ › way.
+            new CellElement(new ComboBoxElement(ComboBoxMode.Pick, ExpressionComboRows, ExpressionComboMinW)
             {
-                FillColorFn = () => Fade(TileColor()), CornerRadius = TileRadius, PaddingX = 8f, PaddingY = 0f,
+                // Rich text like the rows; the escape allocates nothing unless a name holds "<".
+                Caption = () => EscapePickerName(ExpressionLabel()), Selected = () => _posingCtl.State.ExpressionIndex + 1,
+                OnPick = i => _posingCtl.SelectExpression(i - 1), Enabled = PoseEnabled,
+                Placeholder = Loc("pz.searchExpr"), EmptyText = Loc("pz.noMatch"), MaxVisibleRows = PersonListRows,
             }, Weight: 1f),
             IconButton("›", () => _posingCtl.CycleExpression(1), enabled: PoseEnabled),
             Chip(() => _posingCtl.State.Hold, _ => _posingCtl.ToggleHold(), HoldChip, PoseEnabled),
@@ -81,7 +85,10 @@ public sealed partial class Plugin
         }, Gap: RowGap),
     });
 
-    private string ExpressionLabel() => _posingCtl.ExpressionName is { Length: > 0 } name ? name : T("pz.expression.none");
+    // Read once per open; cached anyway (Posing/ExpressionRows.cs) so an open allocates nothing while nothing changed.
+    private IReadOnlyList<ComboRow> ExpressionComboRows() => _expressionRows.Get(_posingCtl.Expressions, T("pz.expression.none"));
+
+    private string ExpressionLabel() =>_posingCtl.ExpressionName is { Length: > 0 } name ? name : T("pz.expression.none");
 
     private HudElement HeadEyesPanel() => SectionPanel("ps.pose.headEyes", null, new HudElement[]
     {

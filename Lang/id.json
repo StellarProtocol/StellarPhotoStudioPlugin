@@ -252,6 +252,7 @@
   "pz.kind.npc": "NPC",
   "pz.loading": "memuat…",
   "pz.search": "Cari orang",
+  "pz.searchExpr": "Cari ekspresi",
   "pz.noMatch": "Tidak ada yang cocok",
   "pz.hint.select": "Klik karakter untuk memilih · Backspace untuk kamu",
   "pz.note.copy": "Mengatur pose salinan lokal — hanya kamu yang melihatnya. Pemain aslinya disembunyikan sampai kamu mengatur ulang adegan.",

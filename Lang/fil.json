@@ -252,6 +252,7 @@
   "pz.kind.npc": "NPC",
   "pz.loading": "naglo-load…",
   "pz.search": "Maghanap ng tao",
+  "pz.searchExpr": "Maghanap ng ekspresyon",
   "pz.noMatch": "Walang tugma",
   "pz.hint.select": "I-click ang isang karakter para piliin · Backspace para sa iyo",
   "pz.note.copy": "Lokal na kopya ang pinopose mo — ikaw lang ang nakakakita. Nakatago ang totoong player hanggang i-reset mo ang eksena.",
