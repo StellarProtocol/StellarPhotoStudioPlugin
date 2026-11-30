@@ -6,7 +6,7 @@ using Stellar.PhotoStudio.Posing;
 
 namespace Stellar.PhotoStudio;
 
-// Hide › SPECIFIC PEOPLE (2.1.0, approved prototype "photostudio-hide-person"), right under PEOPLE:
+// Hide › SPECIFIC PEOPLE (2.0.0, approved prototype "photostudio-hide-person"), right under PEOPLE:
 //   [Hide these | Show only these]
 //   [Pick someone to hide / keep ▾]   ← framework ComboBoxElement (Pick), muted prompt caption (fw 2.37 CaptionIsPlaceholder)
 //   [name · kind      4 m  ✕] …        ← away = all grey, "away"; ✕ = the house remove-hover

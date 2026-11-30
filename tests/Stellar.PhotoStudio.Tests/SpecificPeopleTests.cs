@@ -7,7 +7,7 @@ using Xunit;
 
 namespace Stellar.PhotoStudio.Tests;
 
-// 2.1.0 Hide › SPECIFIC PEOPLE: the two lists, the modes, the picker filter and following the framework's own changes.
+// 2.0.0 Hide › SPECIFIC PEOPLE: the two lists, the modes, the picker filter and following the framework's own changes.
 public sealed class SpecificPeopleTests
 {
     private static readonly EntityId Me = new(0x10280), A = new(0x20280), B = new(0x30280), Npc = new(0x40002);

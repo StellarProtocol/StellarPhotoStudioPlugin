@@ -11,7 +11,7 @@ namespace Stellar.PhotoStudio;
 // (FreeCamSettings.EntryHides, effects included). A layer this client can't hide shows its chip RECESSED (rule 22).
 // One "?" per panel: its body lists each row's own 1.x help text (no per-row "?" fits two columns), cached per language
 // and per which layers are available.
-// 2.1.0: SPECIFIC PEOPLE right under PEOPLE (Plugin.Section.HidePeople.cs). While "Show only these" is on, the PEOPLE rows
+// 2.0.0: SPECIFIC PEOPLE right under PEOPLE (Plugin.Section.HidePeople.cs). While "Show only these" is on, the PEOPLE rows
 // it overrides (Me, the player groups, Non-players) draw a MUTED label: their chips stay raised and pressable and keep
 // their value (rule 22 — recessed means "can't press", and these still can); Enemy and the Spirit Echo rows still apply.
 public sealed partial class Plugin
