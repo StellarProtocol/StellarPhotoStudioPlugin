@@ -9,16 +9,16 @@
     <NoWarn>CS8632;CS8765</NoWarn>
     <RootNamespace>Stellar.PhotoStudio</RootNamespace>
     <AssemblyName>Stellar.PhotoStudio</AssemblyName>
-    <Version>2.0.0</Version>
+    <Version>2.1.0</Version>
     <Deterministic>true</Deterministic>
     <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
   </PropertyGroup>
   <ItemGroup>
-    <!-- Framework 2.36.0 (ComboBoxElement for the person picker, IEmotes.All for every pose). All three pinned together so
+    <!-- Framework 2.37.0 from nuget.org (IPersonVisibility for Hide › Specific people; 2.36.0 ComboBoxElement, IEmotes.All). All three pinned together so
          no older transitive Abstractions can shadow it. -->
-    <PackageReference Include="Stellar.Abstractions"       Version="2.36.0" />
-    <PackageReference Include="Stellar.PluginContracts"    Version="2.36.0" />
-    <PackageReference Include="Stellar.Plugin.InteropRefs" Version="2.36.0" />
+    <PackageReference Include="Stellar.Abstractions"       Version="2.37.0" />
+    <PackageReference Include="Stellar.PluginContracts"    Version="2.37.0" />
+    <PackageReference Include="Stellar.Plugin.InteropRefs" Version="2.37.0" />
   </ItemGroup>
 
   <ItemGroup>
