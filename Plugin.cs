@@ -58,6 +58,7 @@ public sealed partial class Plugin : IStellarPlugin
         StartReShade(root.Path);                 // Plugin.ReShade.cs — before the preset session links to it
         StartPresetSession();                    // Plugin.Studio.cs
         StartLights();                           // Plugin.Lights.cs — needs the scene selection + the preset session
+        StartSpecificPeople();                   // Plugin.Section.HidePeople.cs — follows IPersonVisibility.Changed
         StartRenderQuality();                    // Plugin.Panel.Quality.cs
         _editor.Changed += OnEditorChanged;
 
@@ -90,6 +91,7 @@ public sealed partial class Plugin : IStellarPlugin
     {
         StopFreeCamera();   // camera, shield, look-at and hides go first (spec § 7)
         StopPosing();
+        StopSpecificPeople();   // Plugin.Section.HidePeople.cs — everyone listed shows again
         StopLights();       // Plugin.Lights.cs — the scene's Dispose below removes the lamps and restores the people
         StopScene();        // Plugin.Scene.cs — unfreezes and resets every posed person (the scene ends on unload)
         _lights.Dispose();  // drops its Released handler (the scene above already cleared the lights)
@@ -121,6 +123,7 @@ public sealed partial class Plugin : IStellarPlugin
         TickFovKeys(dt);                         // Plugin.Fov.cs — FOV in/out repeat while held (free camera only)
         TickFrameGuide();
         TickLampMarkers();                       // Plugin.LampMarkers.cs — one projection per lamp while shown                        // Plugin.FrameGuide.cs — (re)builds only when shape/toggle/canvas change
+        TickSpecificPeople();                    // Plugin.Section.HidePeople.cs — 1 Hz distances while the Hide section shows
         TickPosing(dt);                          // Plugin.Posing.cs — follows a person's own running emote (~10 Hz)
         TickLightsSave(dt);                      // Plugin.Lights.cs — saves Light people once its slider settles
         TickSelfTest(dt);

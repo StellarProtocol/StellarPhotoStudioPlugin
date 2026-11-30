@@ -98,6 +98,7 @@ public sealed partial class Plugin
             _rs.OnStudioOpened();
             return;
         }
+        ClearSpecificPeople();   // closing Photo Studio shows everyone again (Plugin.Section.HidePeople.cs)
         if (_captureGate.Disarm())
         {
             _timeoutLogged = false;

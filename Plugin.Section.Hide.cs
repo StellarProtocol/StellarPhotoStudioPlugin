@@ -11,6 +11,9 @@ namespace Stellar.PhotoStudio;
 // (FreeCamSettings.EntryHides, effects included). A layer this client can't hide shows its chip RECESSED (rule 22).
 // One "?" per panel: its body lists each row's own 1.x help text (no per-row "?" fits two columns), cached per language
 // and per which layers are available.
+// 2.0.0: SPECIFIC PEOPLE right under PEOPLE (Plugin.Section.HidePeople.cs). While "Show only these" is on, the PEOPLE rows
+// it overrides (Me, the player groups, Non-players) draw a MUTED label: their chips stay raised and pressable and keep
+// their value (rule 22 — recessed means "can't press", and these still can); Enemy and the Spirit Echo rows still apply.
 public sealed partial class Plugin
 {
     private const string SecHide = "ps.sec.hide";
@@ -65,10 +68,12 @@ public sealed partial class Plugin
             new RowElement(new HudElement[]
             {
                 new CellElement(NoteLine(() => _hideAllNote), Weight: 1f),
-                Pill(PillKind.Neutral, "ps.cap.showAll", ShowAllLayers, 68f, enabled: () => _settings.Hides != VisibilityLayers.None || _overlayHidden),
+                Pill(PillKind.Neutral, "ps.cap.showAll", ShowAllLayers, 68f,
+                    enabled: () => _settings.Hides != VisibilityLayers.None || _overlayHidden || _specific.HoldsAny),
             }, Gap: 8f),
         }),
         HidePanel("ps.hide.people", PeopleItems, LayerChip),
+        SpecificPeoplePanel(),   // Plugin.Section.HidePeople.cs
         HidePanel("ps.hide.world", WorldItems, LayerChip),
         HidePanel("ps.hide.effects", EffectItems, LayerChip),
         HidePanel("ps.hide.entry", EntryItems, EntryChip));
@@ -88,7 +93,7 @@ public sealed partial class Plugin
 
     private HudElement HideCell(HideItem item, Func<HideItem, HudElement> chip)
     {
-        Func<bool>? enabled = item.HelpKey.Length == 0 ? null : () => LayerAvailable(item.Layer);
+        Func<bool>? enabled = item.HelpKey.Length == 0 ? null : () => LayerAvailable(item.Layer) && !PeopleRowDimmed(item.Layer);
         return new RowElement(new HudElement[]
         {
             new SpacerElement(0f, PillH),
@@ -132,18 +137,26 @@ public sealed partial class Plugin
         return sb.ToString();
     }
 
-    // "3 hidden" / "Nothing hidden" — every remembered hide plus the Stellar-overlay hide (never persisted).
-    private Cached<(int, string)>? _hiddenCount;
+    // "3 hidden" / "Nothing hidden" — every remembered hide plus the Stellar-overlay hide (never persisted) plus the people
+    // SPECIFIC PEOPLE hides right now; "Showing 2 people only" while Show only these is on.
+    private Cached<(int, string)>? _hiddenCount, _showingOnly;
 
     private string HiddenCountText()
     {
-        var n = System.Numerics.BitOperations.PopCount((uint)(int)(_settings.Hides & HideLayers.Persistable)) + (_overlayHidden ? 1 : 0);
+        if (SpecificShowOnly)
+        {
+            _showingOnly ??= new Cached<(int, string)>(k => _loc.TFormat("ps.hide.showingOnly", k.Item1));
+            return _showingOnly.Get((_specific.KeepList.Count, T("ps.hide.showingOnly")));
+        }
+        var n = System.Numerics.BitOperations.PopCount((uint)(int)(_settings.Hides & HideLayers.Persistable)) + (_overlayHidden ? 1 : 0)
+                + _services.PersonVisibility.HiddenNow;
         _hiddenCount ??= new Cached<(int, string)>(k => k.Item1 == 0 ? T("ps.hide.none") : _loc.TFormat("ps.hide.count", k.Item1));
         return _hiddenCount.Get((n, T("ps.hide.none")));
     }
 
     private void ShowAllLayers()
     {
+        ClearSpecificPeople();   // both lists, Show only off (Plugin.Section.HidePeople.cs)
         _overlayHidden = false;
         _settings.SetHides(VisibilityLayers.None);
         ApplyLiveHides();
