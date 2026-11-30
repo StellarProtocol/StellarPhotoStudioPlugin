@@ -14,11 +14,11 @@
     <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
   </PropertyGroup>
   <ItemGroup>
-    <!-- Framework 2.37.0 (IPersonVisibility for Hide › Specific people; 2.36.0 ComboBoxElement, IEmotes.All). All three pinned together so
+    <!-- Framework 2.37.0 from nuget.org (IPersonVisibility for Hide › Specific people; 2.36.0 ComboBoxElement, IEmotes.All). All three pinned together so
          no older transitive Abstractions can shadow it. -->
-    <PackageReference Include="Stellar.Abstractions"       Version="2.37.0-local.hide.1" />
-    <PackageReference Include="Stellar.PluginContracts"    Version="2.37.0-local.hide.1" />
-    <PackageReference Include="Stellar.Plugin.InteropRefs" Version="2.37.0-local.hide.1" />
+    <PackageReference Include="Stellar.Abstractions"       Version="2.37.0" />
+    <PackageReference Include="Stellar.PluginContracts"    Version="2.37.0" />
+    <PackageReference Include="Stellar.Plugin.InteropRefs" Version="2.37.0" />
   </ItemGroup>
 
   <ItemGroup>
