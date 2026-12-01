@@ -32,8 +32,8 @@ internal sealed partial class MotionStudio
     // SEARCH 3rd row (addendum BEAST POSE SWITCH): "Beasts" · [Stand up | Four legs] · gap · "?". Drives the SAME
     // persisted setting as the `mpbeast` probe (MpBeastSet, .Beast.cs); applies at the next Play all.
     // Options 94 px outer each (76 label box + 2 × SegPadX; the prototype's 66 fits English only — "Empat kaki",
-    // "Apat na paa" need ~75) → track 194. Label 52 → 64 ("Binatang", "สัตว์ร้าย"). 64 + 194 + 24 + gaps fits 356.
-    private const float MpmBeastLabelW = 64f;
+    // "Apat na paa" need ~75) → track 194. Label 52 → 64 → 80 (fil "Mga hayop"). 80 + 194 + 24 + gaps fits 356.
+    private const float MpmBeastLabelW = 80f;   // R10: "Mga hayop" (fil) ≈ 68 px; the row still leaves ~34 px of flex
     private const int   MpmBeastHelpId = 4;   // the shared help popover's id (.FixesTip.cs)
     private static readonly string[] MpmBeastOptions = { "ms.mon.beast.stand", "ms.mon.beast.four" };   // catalog keys
     private static readonly float[]  MpmBeastLabelWs = { 76f, 76f };

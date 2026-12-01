@@ -24,7 +24,15 @@ internal sealed partial class MotionStudio
 {
     private const float MsStepLabelW = 64f, MsStepBtnW = 24f, MsStepBoxW = 70f, MsStepGap = 6f;
     private const float MsStepSliderW = MsRightInner - MsStepLabelW - 2f * MsStepBtnW - MsStepBoxW - 4f * MsStepGap;   // 170
-    private const float MsTickH = 10f;
+    private const float MsTickH = 10f, MsKnobW = 14f;
+
+    // The tick is a LayerStack OVERLAY, which always draws above its base (the slider) — so near the centre it drew over
+    // the knob. It can't go under instead: the slider can't be the overlay (a non-blocking layer turns raycasts off and
+    // the ticker treats its cells as covered → no drag), and StackLayer has no "below" option (fw 2.37). So the tick
+    // hides while the knob covers it. Travel is taken as track − knob (the knob centre's shortest possible run), which
+    // under-states the distance → it hides a hair early, never late. Pure float math, polled per refresh, no allocation.
+    private static bool MsTickClear(float u) =>
+        MathF.Abs(u - 0.5f) * (MsStepSliderW - MsKnobW) > MsKnobW / 2f + 1f;
 
     private sealed class MsStep
     {
@@ -64,9 +72,10 @@ internal sealed partial class MotionStudio
                 Width: MsStepLabelW),
             new CellElement(new LayerStackElement(
                 new SliderElement(() => toU(get()), u => set(fromU(Math.Clamp(u, 0f, 1f))), 0f, 1f, enabled)
-                    { SquareHandle = true, HandleSize = 14f, Width = MsStepSliderW },
+                    { SquareHandle = true, HandleSize = MsKnobW, Width = MsStepSliderW },
                 new StackLayer(new SpacerElement(1f, MsTickH))
                 {
+                    Visible = () => MsTickClear(toU(get())),
                     Rect = new LayerRect { Left = MathF.Round(MsStepSliderW / 2f) - 0.5f, Width = 1f, Top = (PillHeight - MsTickH) / 2f, Height = MsTickH },
                     Background = () => Mix(MutedColor(), PanelColor(), 0.35f),
                 }), Width: MsStepSliderW),

@@ -34,6 +34,8 @@ internal sealed partial class MotionStudio
     private const float MpfChipOnWash = 0.22f, MpfChipOffWash = 0.15f, MpfChipHoverWash = 0.12f;
     // Column labels: right of the 60 FPS column = tile padding + the list's 9 px scrollbar lane.
     private const float MpfColTailW = MpfTilePadX + MpScrollLane;
+    // The File label's real column: what the row's fixed cells (kind, two chips, the tails) and its 5 gaps leave (199).
+    private const float MpfFileColW = MpfInnerW - MpfTilePadX - MpfKindW - 2f * MpfChipW - MpfColTailW - 3f * MpRowGap;
 
     private IWindowControl? _mpfWindow;
     private WindowCenterer _mpfCenterer = null!;
@@ -141,7 +143,7 @@ internal sealed partial class MotionStudio
             new TextElement(() => _mpfStatus, Color: () => MutedColor(), NoWrap: true) { Ellipsize = true }),
         SectionPanel(() => L("ms.fix.files"), () => L("ms.fix.filesHint"),
             new ConditionalElement(() => MsHasSongs,   // in a column the combo stretches to the panel width
-                MsPicker(MsSongComboRows, MpfSongCaption, MpfSongSelected, MpfSongPick, 200f, maxRows: 10),
+                MsPicker(MsSongComboRows, MpfSongCaption, MpfSongSelected, MpfSongPick, MpfInnerW, maxRows: 10),
                 MsEmptyPicker("ms.song.none", MpfInnerW)),
             MpfColumnLabels(), MpfListBody()),
         SectionPanel(() => L("ms.fix.angle"), () => L("ms.fix.angleHint"),
@@ -161,7 +163,7 @@ internal sealed partial class MotionStudio
     private HudElement MpfColumnLabels() => new RowElement(new HudElement[]
     {
         new SpacerElement(MpfTilePadX - MpRowGap, 1f),
-        new CellElement(MpfColLabel("ms.fix.colFile", TextAlign.Left, 120f), Weight: 1f),
+        new CellElement(MpfColLabel("ms.fix.colFile", TextAlign.Left, MpfFileColW), Weight: 1f),
         new CellElement(MpfColLabel("ms.fix.colKind", TextAlign.Left, MpfKindW), Width: MpfKindW),
         new CellElement(MpfColLabel("ms.fix.colTpose", TextAlign.Center, MpfChipW), Width: MpfChipW),
         new CellElement(MpfColLabel("ms.fix.colFps", TextAlign.Center, MpfChipW), Width: MpfChipW),

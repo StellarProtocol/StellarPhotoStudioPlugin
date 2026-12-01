@@ -118,8 +118,7 @@ internal sealed partial class MotionStudio
             new RowElement(new HudElement[]
             {
                 MsCheck(() => _mpStatusCheck),
-                new CellElement(new TextElement(() => _mpStatus, Color: () => MpStatusColor(), NoWrap: true) { Ellipsize = true },
-                    Weight: 1f),
+                MsFill(new TextElement(() => _mpStatus, Color: () => MpStatusColor())),
                 new TextElement(() => _mpStatusWarn, Color: () => EnsureContrast(MpWarnAmber, Menu.MenuBackground, PillMinContrast),
                     NoWrap: true),
             }, Gap: 4f)),
@@ -135,8 +134,7 @@ internal sealed partial class MotionStudio
         {
             new SpacerElement(0f, MsFootH),
             MsCheck(() => MsFlashOn && MsFlashOk),
-            new CellElement(new TextElement(MsFlashText, Color: () => MsFootColor(), NoWrap: true) { Ellipsize = true },
-                Weight: 1f),
+            MsFill(new TextElement(MsFlashText, Color: () => MsFootColor())),
         }, Gap: 4f),
     }, Gap: 8f);
 }

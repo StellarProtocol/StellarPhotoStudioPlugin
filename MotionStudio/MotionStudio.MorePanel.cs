@@ -129,8 +129,7 @@ internal sealed partial class MotionStudio
         {
             MsMoreLabel("ms.more.part"),
             TabChip("ms.more.whole", MpWholeW, () => MpWhole, MpToggleWhole),
-            new SpacerElement(0f),   // flexible: pushes the muted line to the right edge
-            new TextElement(MsPartLine, Color: () => MutedColor(), NoWrap: true) { Ellipsize = true },
+            MsFill(new TextElement(MsPartLine, Color: () => MutedColor(), Align: TextAlign.Right)),   // right edge, fills the rest
         }, Gap: MpRowGap),
         new RowElement(new HudElement[]
         {

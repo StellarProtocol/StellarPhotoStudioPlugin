@@ -201,7 +201,7 @@ internal sealed partial class MotionStudio
         {
             new ConditionalElement(() => MsHasMusicFiles,
                 TabChip("ms.on", MsOnChipW, () => _mpMusicOn, MpToggleMusic), MpRecessedChip("ms.on", MsOnChipW)),
-            new CellElement(new ConditionalElement(() => MsHasMusicFiles, MsMusicPicker(120f),
+            new CellElement(new ConditionalElement(() => MsHasMusicFiles, MsMusicPicker(MsPickW),
                 MsEmptyPicker("ms.music.noFiles", MsPickW)), Weight: 1f),
         }, Gap: MpRowGap),
         new RowElement(new HudElement[]

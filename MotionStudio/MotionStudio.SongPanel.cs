@@ -19,6 +19,9 @@ namespace Stellar.PhotoStudio;
 internal sealed partial class MotionStudio
 {
     private const float MsUseW = 118f, MsSaveW = 96f, MsOpenW = 110f, MsTagH = 18f;
+    // The song combo's real width (left inner − Use this song − "?" − 2 gaps = 296): a Pick combo's caption box is a fixed
+    // Width − 24 cell that its weighted parent doesn't stretch (fw Dropdown.Pill.cs), so Width must be the laid-out size.
+    private const float MsSongPickW = MsLeftInner - MsUseW - MpfHelpSize - 2f * 6f;
     private const int MsHelpSongId = 1;   // help popover id (MotionStudio.FixesTip.cs)
     private static readonly ColorRgba MsTagPink = Rgb(0xe7a0d8), MsTagBlue = Rgb(0x9cc8ff);
 
@@ -172,8 +175,8 @@ internal sealed partial class MotionStudio
             new RowElement(new HudElement[]
             {
                 new CellElement(new ConditionalElement(() => MsHasSongs,
-                    MsPicker(MsSongComboRows, MsSongCaption, MsSongSelected, MsSongPick, 160f, maxRows: 10),
-                    MsEmptyPicker("ms.song.none", MsLeftInner - MsUseW - MpfHelpSize - 2f * 6f)), Weight: 1f),
+                    MsPicker(MsSongComboRows, MsSongCaption, MsSongSelected, MsSongPick, MsSongPickW, maxRows: 10),
+                    MsEmptyPicker("ms.song.none", MsSongPickW)), Weight: 1f),
                 MpPillCell(PillOrRecessed(() => _msSong != null,
                     PrimaryButton(() => L("ms.song.use"), MsUseClicked, useL), () => L("ms.song.use"), PanelColor, useL), MsUseW),
                 MpfHelpButton(MsHelpSongId, "ms.song.help.title", "ms.song.help.sub", "ms.song.help.body"),
@@ -181,8 +184,7 @@ internal sealed partial class MotionStudio
             new ConditionalElement(() => MsHasSongs, MsTagsRow(),
                 new RowElement(new HudElement[]
                 {
-                    new CellElement(new TextElement(() => L("ms.song.empty"), Color: () => MutedColor(), NoWrap: true)
-                        { Ellipsize = true }, Weight: 1f),
+                    MsFill(new TextElement(() => L("ms.song.empty"), Color: () => MutedColor())),
                     MpPillCell(NeutralButton(() => L("ms.song.open"), () => MpOpenFolder(), openL), MsOpenW),
                 }, Gap: 6f)),
             new ConditionalElement(() => MsHasSongs,

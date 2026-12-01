@@ -25,7 +25,11 @@ internal sealed partial class MotionStudio
 {
     private const float MsSubW = MsLabelW, MsFixW = 96f, MsFixFlashSec = 1f;
     private static readonly ColorRgba MsAmber = Rgb(0xffcc73);
-    private const float MsLayerComboW = MsCardW - 2f * MsCardPadX - MsSubW - 2f * MsIconW - 3f * MsCardRowGap;   // 293
+    // What a lower line has right of its sub cell (361), and the layer combo's share of it after ＋ and ✕ (293). Passed as
+    // the combo Width: its caption box is a fixed Width − 24 cell that a weighted parent does NOT stretch (fw
+    // Dropdown.Pill.cs), so a small Width left the caption cut short and centred in a wide pill.
+    private const float MsCardFillW = MsCardW - 2f * MsCardPadX - MsSubW - MsCardRowGap;
+    private const float MsLayerComboW = MsCardFillW - 2f * MsIconW - 2f * MsCardRowGap;
 
     private readonly MsCap[] _msLayerCap = MsCaps(MsDancerPool * MsMaxLayers);
     private readonly bool[] _msAddHover = new bool[MsDancerPool];
@@ -70,7 +74,7 @@ internal sealed partial class MotionStudio
             new CellElement(new ConditionalElement(() => MsRowDancer(r) is { } d && k < d.Layers.Count,
                 MsPicker(() => MsLayerCombo().Rows, () => MsLayerCaption(r, k),
                     () => MsComboIndexOf(MsLayerCombo(), MsRowDancer(r) is { } d && k < d.Layers.Count ? d.Layers[k] : null),
-                    i => MsLayerPick(r, k, i), 120f),
+                    i => MsLayerPick(r, k, i), MsLayerComboW),
                 MsPicker(() => MsLayerCombo().Rows, () => MsLayerPlaceholder(k), () => 0, i => MsLayerPick(r, k, i),
                     MsLayerComboW, placeholder: true)), Weight: 1f),
             new ConditionalElement(() => k == 0 && MsRowDancer(r) is { } d && MsLayerLines(d) < MsMaxLayers && !d.UiAddLine,
@@ -143,6 +147,8 @@ internal sealed partial class MotionStudio
     };
 
     // ── "+ Add a file (face, lip or hands)" ───────────────────────────────────────────────────────────────────────
+    // The text gets the line's whole width explicitly: inside the Selectable's own Row nothing stretches it, and a plain
+    // ellipsized text with no Width settled on its first cut ("+ Add a file (f…") with the rest of the line empty.
     private HudElement MsAddFileLine(int r) => new ConditionalElement(() => MsRowDancer(r) is { } d && MsAddLineShown(d),
         new RowElement(new HudElement[]
         {
@@ -151,7 +157,7 @@ internal sealed partial class MotionStudio
                 {
                     new SpacerElement(0f, MsLineH),
                     new TextElement(() => L("ms.layer.add"), Color: () => _msAddLineHover[r] ? TextColor() : MutedColor(),
-                        NoWrap: true) { Ellipsize = true },
+                        Width: MsCardFillW, NoWrap: true) { Ellipsize = true },
                 }, Gap: 0.01f),
                 OnClick: () => { if (MsRowDancer(r) is { } d) d.UiAddLine = true; })
                 { Bare = true, OnHover = over => _msAddLineHover[r] = over }, Weight: 1f),
@@ -186,6 +192,9 @@ internal sealed partial class MotionStudio
 
     private ColorRgba MsCautionFill() => Over(MsAmber with { A = 0.22f }, TileColor());
 
+    // The hint's text room: the line after the Fix / Undo pill and the "?" (229); the green line also gives up the check.
+    private const float MsHintTextW = MsCardFillW - MsFixW - MpfHelpSize - 2f * MsCardRowGap;
+
     private HudElement MsTposeLine(int r)
     {
         const float lw = MsFixW - MpPillInset;
@@ -198,15 +207,15 @@ internal sealed partial class MotionStudio
                     {
                         new SpacerElement(0f, MsLineH),
                         MsCheck(() => true),
-                        new CellElement(new TextElement(MsFixedText, Color: () => StatusOn, NoWrap: true) { Ellipsize = true },
-                            Weight: 1f),
+                        new CellElement(new TextElement(MsFixedText, Color: () => StatusOn,
+                            Width: MsHintTextW - MsCheckUnits - 2f - 2f, NoWrap: true) { Ellipsize = true }, Weight: 1f),
                     }, Gap: 2f),
                     new RowElement(new HudElement[]
                     {
                         new SpacerElement(0f, MsLineH),
                         new CellElement(new TextElement(() => L("ms.tpose.hint"),
-                            Color: () => EnsureContrast(MsAmber, TileColor(), PillMinContrast), NoWrap: true) { Ellipsize = true },
-                            Weight: 1f),
+                            Color: () => EnsureContrast(MsAmber, TileColor(), PillMinContrast), Width: MsHintTextW, NoWrap: true)
+                            { Ellipsize = true }, Weight: 1f),
                     }, Gap: 0.01f)), Weight: 1f),
                 MpPillCell(new ConditionalElement(() => MsRowTposeOn(r),
                     PillButton(() => L("ms.tpose.undo"), MpTileDdFill, () => EnsureContrast(TextColor(), MpTileDdFill(), PillMinContrast),
@@ -225,7 +234,7 @@ internal sealed partial class MotionStudio
             new CellElement(new RowElement(new HudElement[]
             {
                 new SpacerElement(0f, MsLineH),
-                new TextElement(() => L("ms.card.bad"), Color: () => ErrorText, NoWrap: true) { Ellipsize = true },
+                new TextElement(() => L("ms.card.bad"), Color: () => ErrorText, Width: MsCardFillW, NoWrap: true) { Ellipsize = true },
             }, Gap: 0.01f), Weight: 1f),
         }, Gap: MsCardRowGap));
 }

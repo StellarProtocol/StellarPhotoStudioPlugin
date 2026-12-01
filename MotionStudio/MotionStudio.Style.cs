@@ -141,6 +141,12 @@ internal sealed partial class MotionStudio
     // exactly like the enabled one (no jump on enable/disable).
     private const float SelectablePadX  = 6f, SelectablePadY = 4f;
 
+    // A one-line text that takes ALL the width its Row has left and ellipsizes only there (MultiTool FillEllipsized, KB
+    // WindowBuilder-Patterns "fill-and-ellipsize"): Width 1 = a 1 px preferred width, so it never competes with its
+    // siblings; the weighted Cell takes the leftover and stretches the text to it. A plain Ellipsize text with no Width
+    // shrinks with its neighbours and keeps its first cut ("Press Open fol…" beside empty space). Fixed-width windows only.
+    private static HudElement MsFill(TextElement t) => new CellElement(t with { Width = 1f, NoWrap = true, Ellipsize = true }, Weight: 1f);
+
     private static HudElement PillLabelRow(Func<string> label, Func<ColorRgba> text, float width) => new RowElement(
         new HudElement[]
         {

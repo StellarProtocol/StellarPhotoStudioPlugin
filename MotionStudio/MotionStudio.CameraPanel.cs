@@ -203,7 +203,7 @@ internal sealed partial class MotionStudio
             {
                 new ConditionalElement(() => _mpCamFiles.Count > 0,
                     TabChip("ms.on", MsOnChipW, () => _mpCamWant, MpCamToggle), MpRecessedChip("ms.on", MsOnChipW)),
-                new CellElement(new ConditionalElement(() => _mpCamFiles.Count > 0, MsCamPicker(120f),
+                new CellElement(new ConditionalElement(() => _mpCamFiles.Count > 0, MsCamPicker(MsPickW),
                     MsEmptyPicker("ms.cam.noFiles", MsPickW)), Weight: 1f),
             }, Gap: MpRowGap),
             MsStepRow("ms.offset", () => MsCameraOffset, MsSetCameraOffset, MsLinU(half), MsLinV(half), 0.01,
@@ -221,8 +221,7 @@ internal sealed partial class MotionStudio
             new RowElement(new HudElement[]
             {
                 TabChip("ms.cam.hideHud", MpCamHudW, () => _mpCamHudHide, MpCamToggleHud),
-                new CellElement(new TextElement(() => L("ms.cam.mouse"), Color: () => MutedColor(), NoWrap: true) { Ellipsize = true },
-                    Weight: 1f),
+                MsFill(new TextElement(() => L("ms.cam.mouse"), Color: () => MutedColor())),
                 MpPillCell(PillOrRecessed(() => on() && !MpCamTuneDefault,
                     NeutralButton(() => L("ms.cam.reset"), MsResetCameraTune, rl), () => L("ms.cam.reset"), PanelColor, rl), MsCamResetW),
             }, Gap: MpRowGap));

@@ -109,8 +109,7 @@ internal sealed partial class MotionStudio
             new CellElement(new InputElement(MpFrameBoxGet, MpFrameBoxSubmit, MpFrBoxW, MpFrameBoxChange)
                 { SingleLine = true, Locked = () => !MpGroupActive }, Width: MpFrBoxW),
             MpFrameStepBtn(1, "›", +1),
-            new TextElement(MpFrameFpsText, Color: () => MutedColor(), NoWrap: true) { Ellipsize = true },
-            new SpacerElement(0f),   // flexible: pushes the toggle pill to the right edge
+            MsFill(new TextElement(MpFrameFpsText, Color: () => MutedColor())),   // fills the rest: the pill sits at the right edge
             MpPillCell(new ConditionalElement(() => _mpState == MpState.Frozen,
                 PrimaryButton(() => L("ms.play.resume"), MpResume, tw),
                 PillOrRecessed(() => MpGroupActive, NeutralButton(() => L("ms.play.freeze"), MpFreeze, tw),
