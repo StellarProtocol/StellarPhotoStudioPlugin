@@ -10,8 +10,9 @@ namespace Stellar.PhotoStudio;
 //
 // T-POSE MOTIONS: a VMD authored on a model whose arms rest horizontal swings its 腕 keys ~90° down (Snow Halation:
 // first key ~93°) where a standard A-stance motion swings ~47°, so on our A-stance reference the arms sink into the body.
-// Per motion On/Off (config `motionstudio_tpose_files`, file names joined by '|' — a character Windows file names can't
-// hold) + ONE global angle (`motionstudio_tpose_angle`, default 40°, manual: no detection, no learning — CLAUDE.md Rule 12).
+// Per FILE On/Off, saved in its song's song.json ("tpose", Motion Studio redesign 2026-12-01 — MotionStudio.SongStore.cs;
+// the old config list `motionstudio_tpose_files` is imported once) + ONE global angle (`motionstudio_tpose_angle`, default
+// 40°, manual: no learning — CLAUDE.md Rule 12; the card's T-pose HINT, Vmd/TposeRule.cs, never switches it on).
 // On = the converter raises the reference arm rest by the angle (VmdConvertInput.ArmRestTiltDeg → MmdPose.SetArmRestTilt).
 //
 // Re-conversion: a chip toggle (or an angle change, applied 0.6 s after the slider stops moving — SliderElement has no
@@ -28,10 +29,10 @@ internal sealed partial class MotionStudio
 {
     private enum MpfState { None, Queued, Converting, Applied, Failed }
 
-    // One per motion file NAME (kept for names not in the folder right now, so their setting survives a re-list).
+    // One per motion file PATH (song folders may share file names); kept across re-lists. Persisted per file in song.json.
     private sealed class MpfRow
     {
-        public string Name = "";
+        public string Path = "", Name = "";
         public bool On;
         public int FpsOverride;     // "60 FPS" chip: 0 = the name rule, 30 / 60 = the user's pick (MotionStudio.Fps.cs)
         public MpfState State;
@@ -39,7 +40,7 @@ internal sealed partial class MotionStudio
         public ApVmdJob? Job;       // the running conversion (progress)
     }
 
-    private const string MpfFilesKey = "motionstudio_tpose_files", MpfAngleKey = "motionstudio_tpose_angle";
+    private const string MpfFilesKey = "motionstudio_tpose_files", MpfAngleKey = "motionstudio_tpose_angle";   // files: import only
     private const float  MpfAngleDefault = 40f, MpfAngleMax = 90f, MpfApplyDelay = 0.6f;
     private const float  MpfFlashSec = 1f, MpfAppliedSec = 3f;
 
@@ -55,31 +56,29 @@ internal sealed partial class MotionStudio
     private void InitMpFixes()
     {
         _mpfAngle = _mpfAngleUi = MathF.Round(Math.Clamp(_cfg.Get<float>(MpfAngleKey, MpfAngleDefault), 0f, MpfAngleMax));
-        foreach (var n in (_cfg.Get<string>(MpfFilesKey, "") ?? "").Split('|', StringSplitOptions.RemoveEmptyEntries))
-            MpfRowFor(n).On = true;
-        InitMpFps();   // per-file 60 FPS overrides (MotionStudio.Fps.cs)
         InitMpBeast();   // beasts on four legs (MotionStudio.Beast.cs)
     }
 
-    private MpfRow MpfRowFor(string name)
+    private MpfRow MpfRowFor(MpFile f)
     {
-        if (!_mpfRows.TryGetValue(name, out var r)) _mpfRows[name] = r = new MpfRow { Name = name };
+        if (!_mpfRows.TryGetValue(f.Path, out var r)) _mpfRows[f.Path] = r = new MpfRow { Path = f.Path, Name = f.Name };
         return r;
     }
 
-    private void MpfSaveCfg()
+    private MpFile? MpfFileOf(MpfRow r)
     {
-        var on = new List<string>();
-        foreach (var r in _mpfRows.Values) if (r.On) on.Add(r.Name);
-        on.Sort(StringComparer.OrdinalIgnoreCase);
-        _cfg.Set<string>(MpfFilesKey, string.Join("|", on));
+        foreach (var x in _mpFiles) if (x.Path.Equals(r.Path, StringComparison.OrdinalIgnoreCase)) return x;
+        return null;
+    }
+
+    private void MpfSaveAngle()
+    {
         _cfg.Set<float>(MpfAngleKey, _mpfAngle);
-        MpFpsWriteCfg();
         _cfg.Save();
     }
 
     // The arm tilt a conversion of `f` uses right now (0 = fix off).
-    private double MpTposeDeg(MpFile f) => _mpfRows.TryGetValue(f.Name, out var r) && r.On ? _mpfAngle : 0.0;
+    private double MpTposeDeg(MpFile f) => _mpfRows.TryGetValue(f.Path, out var r) && r.On ? _mpfAngle : 0.0;
 
     // Play-all cache key (MotionStudio.Load.cs): unchanged for a motion without the fix, so its cached clips stay.
     private string MpClipKey(MpFile f, int s, int e, string rigHash, MpSkirtSet skirt, out double tpose)
@@ -99,7 +98,7 @@ internal sealed partial class MotionStudio
     {
         if (r.On == on) return;
         r.On = on;
-        MpfSaveCfg();
+        MsFileFixChanged(r.Path);   // → song.json (MotionStudio.SongStore.cs)
         MpfEnqueue(r);
     }
 
@@ -117,9 +116,9 @@ internal sealed partial class MotionStudio
         _mpfApplyAt = 0f;
         if (_mpfAngleUi == _mpfAngle) return;
         _mpfAngle = _mpfAngleUi;
-        MpfSaveCfg();
+        MpfSaveAngle();
         foreach (var f in _mpFiles)
-            if (_mpfRows.TryGetValue(f.Name, out var r) && r.On) MpfEnqueue(r);
+            if (_mpfRows.TryGetValue(f.Path, out var r) && r.On) MpfEnqueue(r);
     }
 
     private void MpfEnqueue(MpfRow r)
@@ -147,8 +146,7 @@ internal sealed partial class MotionStudio
         if (_mpfJob != null || _mpfQueue.Count == 0) return;
         if (_apVmdJob != null || _mpState == MpState.Loading || !MpInWorld()) return;   // Play all / a probe vmdload first
         var r = _mpfQueue[0];
-        MpFile? f = null;
-        foreach (var x in _mpFiles) if (x.Name.Equals(r.Name, StringComparison.OrdinalIgnoreCase)) { f = x; break; }
+        var f = MpfFileOf(r);
         if (f == null) { _mpfQueue.RemoveAt(0); r.State = MpfState.None; return; }   // gone from the folder
         if (f.Last == MpScanning) return;                                              // length scan still running
         _mpfQueue.RemoveAt(0);
@@ -186,7 +184,7 @@ internal sealed partial class MotionStudio
         if (clip == null || !_apVmdInfo.TryGetValue(job.Name, out var info)) { MpfJobEnd(MpfState.Failed); return; }
         double now = r.On ? _mpfAngle : 0.0;
         // Toggled / re-angled / 60 FPS changed while converting: the newer request is queued — drop this one.
-        if (now != job.TposeDeg || MpFpsOf(r.Name) != (int)job.Fps)
+        if (now != job.TposeDeg || MpRowFps(r) != (int)job.Fps)
         {
             _apVmdInfo.Remove(clip.Name);
             if (_apClips.ContainsKey(clip.Name)) ApClipRemove(clip.Name);

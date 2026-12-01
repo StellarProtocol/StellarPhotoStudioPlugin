@@ -39,6 +39,8 @@ internal sealed partial class MotionStudio
         public bool SlowLogged;
         public MpFile? Motion;         // null = Stand still
         public int MotionIdx;          // its index in _mpMotionOptions (0 = Stand still), kept in step with Motion
+        public readonly System.Collections.Generic.List<MpFile> Layers = new(3);   // face / lip / any .vmd on top of Motion, in order (≤ 3,
+                                       // MotionStudio.Layers.cs); part of the clip key
         public MpNeed? Need;           // the clip this dancer waits for while the group loads
         public MpClip? Clip;           // the clip it plays in the group on stage (null = not in it)
         public bool Driven;            // driven right now (You: false once you walked away)
@@ -249,7 +251,9 @@ internal sealed partial class MotionStudio
         for (int i = 0; i <= _mpCopyCount; i++)
         {
             var d = _mpDancers[i];
-            if (d?.Motion == null) continue;
+            if (d == null) continue;
+            MpRemapLayers(d);   // MotionStudio.Layers.cs
+            if (d.Motion == null) continue;
             MpFile? keep = null;
             int idx = 0;
             for (int k = 0; k < _mpFiles.Count; k++)

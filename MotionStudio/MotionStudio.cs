@@ -12,7 +12,8 @@ namespace Stellar.PhotoStudio;
 // (ECS-Animation-Rukhanka.md). Opened from its own launcher tile (MotionStudio.Host.cs).
 //
 //   ToolHeader   accent tile + dancing-figure art, live status (Ready / Loading X of Y / Playing / Frozen / error)
-//   STAGE        MotionStudio.StagePanel.cs (dancers + copies: .Stage.cs, folder listing: .List.cs)
+//   STAGE        MotionStudio.StagePanel.cs (dancers + copies: .Stage.cs, layers: .Layers.cs, listing: .List.cs + .Scan.cs)
+//   SONGS        song folders + song.json: .Songs.cs, .SongStore.cs; Use this song / Save setup: .SongUse.cs (pure: Songs\)
 //   PART / PLAY  MotionStudio.Panels.cs      MUSIC  MotionStudio.Music.cs (engine MotionMusicPlayer.cs)
 //   CAMERA       MotionStudio.CameraPanel.cs (MMD camera VMD; engine MotionStudio.Camera*.cs)
 // Game side: conversion queue + clip cache .Load.cs · group / shared clock .Play.cs · per-tick drive .CopyDrive.cs ·
@@ -80,6 +81,7 @@ internal sealed partial class MotionStudio
         // Stop (You reset), recycle every stage copy, drop the clips (the engine's dispose right after leaks them on purpose).
         try { MpShutdown(); } catch { }
         DisposeMpMusic();   // flush unsaved music settings, close the audio device, end its thread
+        try { MsFlushSongs(); } catch { }   // pending song.json writes, synchronously
     }
 
     private bool MpInWorld() =>
@@ -114,6 +116,7 @@ internal sealed partial class MotionStudio
     private void MpTickFn()
     {
         MpMusicSaveTick();   // debounced settings save (a slider drag can end right before the window closes)
+        MsSongSaveTick();    // debounced song.json writes (offsets / camera tune / file fixes — MotionStudio.SongStore.cs)
         MpfTick();           // Motion fixes: angle debounce + re-conversion queue (returns at once when idle + hidden)
         MpCamTick();         // MMD camera: deferred brain-blend restore after the camera turns off (MotionStudio.Camera.cs)
         MpHideTick();        // HIDE ME re-assert (holds with the window closed; MotionStudio.HideMe.cs)

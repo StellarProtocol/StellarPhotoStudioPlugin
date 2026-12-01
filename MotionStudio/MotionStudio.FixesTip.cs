@@ -21,7 +21,7 @@ namespace Stellar.PhotoStudio;
 internal sealed partial class MotionStudio
 {
     private const float MpfTipW = 360f, MpfTipIcon = 32f;
-    private const int   MpfHelpIds = 5;   // 0 ARM ANGLE · 1..3 Camera tune · 4 Add monster Beasts
+    private const int   MpfHelpIds = 6;   // 0 ARM ANGLE · 1..3 Camera tune · 4 Add monster Beasts · 5 Camera tune Side
     private const string MpfTipTitle = "Tilt arms down", MpfTipSub = "ARM ANGLE · HELP";
     private const string MpfTipBody = "If a motion's arms sink into the body or hang too low, it was made for a T-pose model. " +
                                       "Turn it on for that motion.";

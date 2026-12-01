@@ -99,7 +99,7 @@ internal sealed partial class MotionStudio
         foreach (var f in _mpfList)
         {
             if (f.Fps == 60) m++;
-            if (f.Last != MpCameraFile && _mpfRows.TryGetValue(f.Name, out var r) && r.On) n++;
+            if (f.Last != MpCameraFile && _mpfRows.TryGetValue(f.Path, out var r) && r.On) n++;
         }
         long key = ((long)n << 32) | (uint)m;
         if (key == _mpfStatusKey) return;
@@ -195,7 +195,7 @@ internal sealed partial class MotionStudio
         if (f != _mpfSlotFile[i])
         {
             _mpfSlotFile[i] = f;
-            _mpfSlotRow[i] = f == null ? null : MpfRowFor(f.Name);
+            _mpfSlotRow[i] = f == null ? null : MpfRowFor(f);
             _mpfChipHover[i] = _mpfFpsHover[i] = false;
         }
         return _mpfSlotRow[i];

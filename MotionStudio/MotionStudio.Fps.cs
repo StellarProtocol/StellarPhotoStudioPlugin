@@ -8,8 +8,8 @@ namespace Stellar.PhotoStudio;
 // (MOTION FILES list, MotionStudio.FixesWindow.cs) for motion AND camera files alike.
 //
 // Rule (manual, CLAUDE.md Rule 12 — no detection): default ON when the file name contains "60fps" (any case), else OFF;
-// the user's click overrides and is remembered per file name. Only overrides are stored: `motionstudio_fps60_files`
-// (forced 60) and `motionstudio_fps30_files` (a "60fps"-named file forced back to 30), names joined by '|'.
+// the user's click overrides and is remembered per FILE in its song.json ("fps", 2026-12-01; only overrides are stored —
+// the old config lists `motionstudio_fps60_files` / `motionstudio_fps30_files` are imported once, MotionStudio.SongStore.cs).
 //
 // Effect — fps only changes how THAT file's frame numbers map to seconds (frame k ↔ k/fps s); the group keeps ONE clock in
 // seconds, so dancers, music and camera stay in step whatever mix of rates is on stage:
@@ -25,7 +25,7 @@ namespace Stellar.PhotoStudio;
 // the next Play all) and applies to a camera file at once (no conversion).
 internal sealed partial class MotionStudio
 {
-    private const string MpFps60Key = "motionstudio_fps60_files", MpFps30Key = "motionstudio_fps30_files";
+    private const string MpFps60Key = "motionstudio_fps60_files", MpFps30Key = "motionstudio_fps30_files";   // import only
 
     private int _mpRefFps = 30;     // PART units (You's / first dancer's file rate) — MpPartRecalc
     private int _mpGroupFps = 30;   // the group on stage (captured at Play all)
@@ -35,46 +35,25 @@ internal sealed partial class MotionStudio
 
     private static bool MpFps60ByName(string name) => name.Contains("60fps", StringComparison.OrdinalIgnoreCase);
 
-    private void InitMpFps()
-    {
-        foreach (var n in (_cfg.Get<string>(MpFps60Key, "") ?? "").Split('|', StringSplitOptions.RemoveEmptyEntries))
-            MpfRowFor(n).FpsOverride = 60;
-        foreach (var n in (_cfg.Get<string>(MpFps30Key, "") ?? "").Split('|', StringSplitOptions.RemoveEmptyEntries))
-            MpfRowFor(n).FpsOverride = 30;
-    }
+    // Cold (listing, a toggle, a camera load): the rate of this file (its row's override, else the name rule).
+    private int MpFpsOf(MpFile f) =>
+        _mpfRows.TryGetValue(f.Path, out var r) && r.FpsOverride != 0 ? r.FpsOverride : MpFps60ByName(f.Name) ? 60 : 30;
 
-    // Inside MpfSaveCfg, before its _cfg.Save().
-    private void MpFpsWriteCfg()
-    {
-        var on = new List<string>();
-        var off = new List<string>();
-        foreach (var r in _mpfRows.Values)
-        {
-            if (r.FpsOverride == 60) on.Add(r.Name);
-            else if (r.FpsOverride == 30) off.Add(r.Name);
-        }
-        on.Sort(StringComparer.OrdinalIgnoreCase);
-        off.Sort(StringComparer.OrdinalIgnoreCase);
-        _cfg.Set<string>(MpFps60Key, string.Join("|", on));
-        _cfg.Set<string>(MpFps30Key, string.Join("|", off));
-    }
+    private static int MpRowFps(MpfRow r) => r.FpsOverride != 0 ? r.FpsOverride : MpFps60ByName(r.Name) ? 60 : 30;
 
-    // Cold (listing, a toggle, a camera load): the rate of the file with this name (no extension).
-    private int MpFpsOf(string name) =>
-        _mpfRows.TryGetValue(name, out var r) && r.FpsOverride != 0 ? r.FpsOverride : MpFps60ByName(name) ? 60 : 30;
-
-    // Window chip / probe. Stores an override only when it differs from the name rule (so a rename-free file follows it).
+    // Window chip / probe / MsSetFps. Stores an override only when it differs from the name rule (so a rename-free file
+    // follows it); saved into the file's song.json (MotionStudio.SongStore.cs).
     private void MpfSetFps60(MpfRow r, bool on)
     {
         int want = on ? 60 : 30;
-        if (MpFpsOf(r.Name) == want) return;
+        if (MpRowFps(r) == want) return;
         r.FpsOverride = (MpFps60ByName(r.Name) ? 60 : 30) == want ? 0 : want;
-        MpfSaveCfg();
+        MsFileFixChanged(r.Path);
         bool motion = false;
         foreach (var f in _mpFiles)
-            if (f.Name.Equals(r.Name, StringComparison.OrdinalIgnoreCase)) { MpSetFileFps(f, want); motion = true; }
+            if (f.Path.Equals(r.Path, StringComparison.OrdinalIgnoreCase)) { MpSetFileFps(f, want); motion = true; }
         foreach (var f in _mpCamFiles)
-            if (f.Name.Equals(r.Name, StringComparison.OrdinalIgnoreCase)) MpSetFileFps(f, want);
+            if (f.Path.Equals(r.Path, StringComparison.OrdinalIgnoreCase)) MpSetFileFps(f, want);
         MpCamFpsRefresh();          // the loaded camera follows at once (Camera.cs reads _mpCamFps per frame)
         MpRebuildMotionOptions();   // dropdown lengths follow the chip
         MpPartRecalc();             // longest dancer / reference rate may change

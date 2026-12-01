@@ -130,7 +130,7 @@ internal sealed partial class MotionStudio
                     MpPillCell(NeutralButton(() => "Add monster…", OpenAddMonster, MpMonsterPillW - MpPillInset), MpMonsterPillW),
                     new SpacerElement(0f),   // flexible: Motion fixes… + Open folder sit at the right edge
                     MpPillCell(NeutralButton(() => "Motion fixes…", OpenMotionFixes, MpFixesPillW - MpPillInset), MpFixesPillW),
-                    MpPillCell(NeutralButton(() => "Open folder", MpOpenFolder, MpOpenFolderW - MpPillInset), MpOpenFolderW),
+                    MpPillCell(NeutralButton(() => "Open folder", () => MpOpenFolder(), MpOpenFolderW - MpPillInset), MpOpenFolderW),
                 }, Gap: MpRowGap),
             }, Gap: MpStagePillRowGap));
     }

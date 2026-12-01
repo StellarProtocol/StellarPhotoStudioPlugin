@@ -10,13 +10,13 @@ namespace Stellar.PhotoStudio;
 
 // Motion Studio — CAMERA section (addendum "CAMERA section", motion-player-APPROVED.md, user-approved 2026-11-18): the
 // window's UI over the MMD camera engine (MotionStudio.Camera*.cs, route brain — KB MMD-Camera.md). Layout copies
-// MUSIC: row 1 = 100 px "Camera" chip + pill dropdown of the camera files; row 2 = Offset slider (±2 s, 0.01 s) + 64 px
+// MUSIC: row 1 = 100 px "Camera" chip + pill dropdown of the camera files; row 2 = Offset slider (±10 s, 0.01 s; per song) + 64 px
 // Neutral "Tune…" pill (Camera tune child window, addendum CAMERA TUNE 2026-11-19) + 84 px "Hide HUD" chip.
 // No camera files → chip + dropdown recessed ("No camera files · add a camera .vmd").
 //
-// Camera files = .vmd with camera keys and NO bone keys, found by the folder scan's header peek (VmdReader.PeekLastFrame
-// cameraOnly: empty bone section → morph count → one seek → camera count). They are listed ONLY here: a cached one never
-// enters the dancer list (MpRefresh), a freshly scanned one is moved out of it when its scan lands (MpCamFileFound).
+// Camera files = kind Camera (camera keys, no bone keys — the folder scan's content rule, Vmd/VmdPeek.cs — or a song.json
+// Kind override). They are listed ONLY here: a cached one never
+// enters the dancer list; a freshly scanned one moves when its scan lands (MpRelist, MotionStudio.List.cs).
 //
 // ONE state shared with the `mpcam` probe, so the two can't fight: chip = _mpCamWant (`mpcam on` / `off` set it too),
 // pick = _mpCamFile / _mpCamTrack (`mpcam load` picks too), Offset = _mpCamOffset in 30 fps FRAMES (= seconds × 30, a
@@ -42,6 +42,7 @@ internal sealed partial class MotionStudio
     private List<MpFile> _mpCamFiles = new();
     private readonly List<string> _mpCamOptions = new();
     private string _mpCamPick = "";                // file name incl. .vmd (persisted); "" = none yet
+    private string _mpCamPath = "";                // full path of the loaded camera file (song folders may share names)
     private int _mpCamIdx;
     private readonly MpText _mpCamOffText = new();
 
@@ -49,9 +50,7 @@ internal sealed partial class MotionStudio
     {
         _mpCamWant = _cfg.Get<bool>("motionstudio_camera_on", false);
         _mpCamHudHide = _cfg.Get<bool>("motionstudio_camera_hide_hud", false);
-        _mpCamOffset = Math.Clamp(_cfg.Get<float>("motionstudio_camera_offset", 0f), -2f, 2f) * 30.0;
         _mpCamPick = _cfg.Get<string>("motionstudio_camera_file", "") ?? "";
-        InitMpCamTune();          // per-file Height / Distance / Zoom (MotionStudio.CameraTune.cs), before any track load
         InitMpCamTuneWindow();    // its child window (MotionStudio.CameraTuneWindow.cs)
     }
 
@@ -60,9 +59,7 @@ internal sealed partial class MotionStudio
     {
         _cfg.Set<bool>("motionstudio_camera_on", _mpCamWant);
         _cfg.Set<bool>("motionstudio_camera_hide_hud", _mpCamHudHide);
-        _cfg.Set<float>("motionstudio_camera_offset", (float)Math.Round(_mpCamOffset / 30.0, 2));
         _cfg.Set<string>("motionstudio_camera_file", _mpCamPick);
-        MpCamTuneWriteCfg();
     }
 
     private string MpCamSuffix => _mpCamOn ? " · camera" : "";
@@ -79,39 +76,23 @@ internal sealed partial class MotionStudio
         }
     }
 
-    // ── camera file list (window open / scan results) ─────────────────────────────────────────────────────────────
+    // ── camera file list (MpRelist: window open / scan results / a Kind change) ───────────────────────────────────
+    // Camera files = every file whose kind (by content, Vmd/VmdPeek.cs, or the song.json override) is Camera, in song
+    // order (MpRelist sorts the library song-major).
     private void MpCamSetFiles(List<MpFile> cams)
     {
-        cams.Sort((a, b) => string.Compare(a.Name, b.Name, StringComparison.OrdinalIgnoreCase));
         _mpCamFiles = cams;
         MpCamResolve();
     }
 
-    // MAIN THREAD (scan result): a just-scanned file is a camera file → out of the dancer list, into CAMERA.
-    private void MpCamFileFound(string path, DateTime mtime, int camLast)
-    {
-        MpFile? f = null;
-        foreach (var x in _mpFiles)
-            if (x.Mtime == mtime && x.Path.Equals(path, StringComparison.OrdinalIgnoreCase)) { f = x; break; }
-        if (f == null) return;   // re-listed since
-        if (_mpState == MpState.Loading && MpAssigned(f)) MpCancel();   // its conversion would only fail
-        _mpFiles.Remove(f);
-        f.CamLast = camLast;
-        MpSetLast(f, MpCameraFile);
-        _mpCamFiles.Add(f);
-        _mpCamFiles.Sort((a, b) => string.Compare(a.Name, b.Name, StringComparison.OrdinalIgnoreCase));
-        MpRemapMotions();          // a dancer that had picked it → Stand still; the others keep their file by path
-        MpRebuildMotionOptions();
-        MpCamResolve();
-        MpStatusDirty();
-    }
-
-    // Options + the remembered pick → index. No pick yet (or it's gone) and nothing loaded → the first file is loaded.
+    // Options + the remembered pick → index (by path first, else by file name). No pick yet (or it's gone) and nothing
+    // loaded → the first file is loaded.
     private void MpCamResolve()
     {
         _mpCamOptions.Clear();
         foreach (var f in _mpCamFiles) _mpCamOptions.Add(f.Name);
-        _mpCamIdx = MpCamIndexOf(_mpCamPick);
+        _mpCamIdx = MpCamIndexOfPath(_mpCamPath);
+        if (_mpCamIdx < 0) _mpCamIdx = MpCamIndexOf(_mpCamPick);
         if (_mpCamFiles.Count == 0) { _mpCamIdx = 0; return; }
         if (_mpCamIdx < 0)
         {
@@ -119,11 +100,19 @@ internal sealed partial class MotionStudio
             if (_mpCamTrack != null) return;   // a probe `mpcam load` of a file outside the list keeps running
         }
         var pick = _mpCamFiles[_mpCamIdx];
-        if (_mpCamTrack == null || !_mpCamFile.Equals(Path.GetFileName(pick.Path), StringComparison.OrdinalIgnoreCase))
+        if (_mpCamTrack == null || !_mpCamPath.Equals(pick.Path, StringComparison.OrdinalIgnoreCase))
         {
             var err = MpCamLoadTrack(pick.Path);
             if (err.Length > 0) _services.Log.Warning($"[MpCam] {pick.Name}: {err}");
         }
+    }
+
+    private int MpCamIndexOfPath(string path)
+    {
+        if (path.Length == 0) return -1;
+        for (int i = 0; i < _mpCamFiles.Count; i++)
+            if (_mpCamFiles[i].Path.Equals(path, StringComparison.OrdinalIgnoreCase)) return i;
+        return -1;
     }
 
     private int MpCamIndexOf(string fileName)
@@ -144,8 +133,8 @@ internal sealed partial class MotionStudio
         if (track == null) return "has no camera keys";
         _mpCamTrack = track;
         _mpCamFile = Path.GetFileName(path);
+        _mpCamPath = path;
         MpCamFpsRefresh();
-        MpCamTuneLoad();   // that file's Height / Distance / Zoom (MotionStudio.CameraTune.cs)
         _mpCamPick = _mpCamFile;
         int i = MpCamIndexOf(_mpCamPick);
         if (i >= 0) _mpCamIdx = i;
@@ -154,8 +143,12 @@ internal sealed partial class MotionStudio
     }
 
     // Cold: a track load / a 60 FPS chip change. The engine reads _mpCamFps every frame (no lookup on the hot path).
-    private void MpCamFpsRefresh() =>
-        _mpCamFps = _mpCamFile.Length > 0 ? MpFpsOf(Path.GetFileNameWithoutExtension(_mpCamFile)) : 30;
+    private void MpCamFpsRefresh()
+    {
+        _mpCamFps = _mpCamFile.Length > 0 && MpFps60ByName(Path.GetFileNameWithoutExtension(_mpCamFile)) ? 60 : 30;
+        foreach (var f in _mpCamFiles)
+            if (f.Path.Equals(_mpCamPath, StringComparison.OrdinalIgnoreCase)) { _mpCamFps = MpFpsOf(f); break; }
+    }
 
     // Camera frame at shared absolute time absSec (seconds; MpAbsSec, MotionStudio.Play.cs): + the Offset, at the
     // camera file's own rate. Allocation-free (per frame from MpCamDrive).
@@ -189,14 +182,20 @@ internal sealed partial class MotionStudio
         MpMusicCfgDirty();
     }
 
-    private float MpCamOffsetGet() => Math.Clamp(((float)(_mpCamOffset / 30.0) + 2f) / 4f, 0f, 1f);
+    private float MpCamOffsetGet() => Math.Clamp(((float)(_mpCamOffset / 30.0 / MsOffsetSliderMax) + 1f) * 0.5f, 0f, 1f);
 
-    private void MpCamOffsetSet(float v)
+    private void MpCamOffsetSet(float v) => MsSetCameraOffset((Math.Clamp(v, 0f, 1f) * 2.0 - 1.0) * MsOffsetSliderMax);
+
+    /// <summary>Camera Offset in seconds (slider ±10 s; typed up to ±600 s), 0.01 s steps, saved into the selected song's
+    /// song.json (debounced). Live from the next camera frame.</summary>
+    internal void MsSetCameraOffset(double sec)
     {
-        float sec = MathF.Round((Math.Clamp(v, 0f, 1f) * 4f - 2f) * 100f) / 100f;
-        _mpCamOffset = sec * 30.0;   // 30 fps frames = seconds × 30 (MpCamFrameAt adds offset/30 s to the shared time)
-        MpMusicCfgDirty();
+        double s = Math.Round(Math.Clamp(double.IsFinite(sec) ? sec : 0, -MsOffsetMax, MsOffsetMax) * 100.0) / 100.0;
+        _mpCamOffset = s * 30.0;   // 30 fps frames = seconds × 30 (MpCamFrameAt adds offset/30 s to the shared time)
+        MsSongCameraChanged();   // MotionStudio.SongStore.cs
     }
+
+    internal double MsCameraOffset => _mpCamOffset / 30.0;
 
     private string MpCamOffsetText()
     {

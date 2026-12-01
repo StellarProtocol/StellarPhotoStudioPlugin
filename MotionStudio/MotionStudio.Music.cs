@@ -27,11 +27,13 @@ internal sealed partial class MotionStudio
     private const float MpMusicDrift = 0.08f, MpMusicDriftEvery = 0.5f, MpMusicSaveDelay = 0.5f;
     private const float MpMusicChipW = 100f, MpMusicDropW = MpInnerW - MpMusicChipW - MpRowGap;   // 324
     private const string MpMusicFileKey = "motionstudio_music_file";
+    internal const double MsOffsetSliderMax = 10.0, MsOffsetMax = 600.0;   // music + camera Offset: slider ±10 s, typed ±600 s
 
     private MotionMusicPlayer? _mpMusic;
     private readonly List<string> _mpMusicOptions = new() { "None" };
     private readonly List<string> _mpMusicPaths = new() { "" };   // parallel to _mpMusicOptions
     private string _mpMusicFile = "";      // the pick (file name, "" = None) — persisted
+    private string _mpMusicPickPath = "";  // the pick's full path this session ("" = by name only)
     private int    _mpMusicIdx;            // its index in _mpMusicOptions (0 = None / not in the folder)
     private string _mpMusicPath = "", _mpSongName = "";
     private bool  _mpMusicOn = true;
@@ -50,7 +52,6 @@ internal sealed partial class MotionStudio
     {
         _mpMusicOn   = _cfg.Get<bool>("motionstudio_music_on", true);
         _mpVolume    = Math.Clamp(_cfg.Get<float>("motionstudio_music_volume", 0.7f), 0f, 1f);
-        _mpOffset    = Math.Clamp(_cfg.Get<float>("motionstudio_music_offset", 0f), -2f, 2f);
         _mpMusicFile = _cfg.Get<string>(MpMusicFileKey, "") ?? "";
         var fw = _services.Framework; var log = _services.Log;
         _mpMusic = new MotionMusicPlayer(msg => fw.Post(() => log.Warning(msg))) { Volume = _mpVolume };
@@ -68,7 +69,6 @@ internal sealed partial class MotionStudio
         _mpCfgSaveAt = 0f;
         _cfg.Set<bool>("motionstudio_music_on", _mpMusicOn);
         _cfg.Set<float>("motionstudio_music_volume", _mpVolume);
-        _cfg.Set<float>("motionstudio_music_offset", _mpOffset);
         _cfg.Set<string>(MpMusicFileKey, _mpMusicFile);
         MpCamWriteCfg();   // CAMERA section settings share this debounced save (MotionStudio.CameraPanel.cs)
         _cfg.Save();
@@ -79,31 +79,25 @@ internal sealed partial class MotionStudio
     private void MpMusicCfgDirty() => _mpCfgSaveAt = MpNow + MpMusicSaveDelay;
 
     // ── folder (window open) ──────────────────────────────────────────────────────────────────────────────────────
+    // Music files of every song (song-major, file order) — from the library listing (MpRelist), no folder read here.
     private void MpMusicRefresh()
     {
-        var files = new List<string>();
-        try
-        {
-            foreach (var p in Directory.GetFiles(MpDir))
-            {
-                var ext = Path.GetExtension(p);
-                if (ext.Equals(".wav", StringComparison.OrdinalIgnoreCase) || ext.Equals(".mp3", StringComparison.OrdinalIgnoreCase)) files.Add(p);
-            }
-        }
-        catch (Exception ex) { _services.Log.Warning($"[MotionStudio] music folder read failed: {ex.Message}"); }
-        files.Sort((a, b) => string.Compare(Path.GetFileName(a), Path.GetFileName(b), StringComparison.OrdinalIgnoreCase));
         _mpMusicOptions.Clear(); _mpMusicPaths.Clear();
         _mpMusicOptions.Add("None"); _mpMusicPaths.Add("");
-        foreach (var p in files) { _mpMusicOptions.Add(Path.GetFileName(p)); _mpMusicPaths.Add(p); }
+        foreach (var f in _msAll)
+            if (f.IsMusic) { _mpMusicOptions.Add(Path.GetFileName(f.Path)); _mpMusicPaths.Add(f.Path); }
         MpMusicResolve();
     }
 
-    // The remembered pick → index / path / song name (None when it isn't in the folder any more; the pick itself stays
-    // remembered, so it comes back once the file does).
+    // The remembered pick → index / path / song name: by path first (song folders may share file names), else by file
+    // name (None when it isn't in the folder any more; the pick itself stays remembered, so it comes back once the file does).
     private void MpMusicResolve()
     {
         _mpMusicIdx = 0;
-        if (_mpMusicFile.Length > 0)
+        if (_mpMusicPickPath.Length > 0)
+            for (int i = 1; i < _mpMusicPaths.Count; i++)
+                if (_mpMusicPaths[i].Equals(_mpMusicPickPath, StringComparison.OrdinalIgnoreCase)) { _mpMusicIdx = i; break; }
+        if (_mpMusicIdx == 0 && _mpMusicFile.Length > 0)
             for (int i = 1; i < _mpMusicOptions.Count; i++)
                 if (_mpMusicOptions[i].Equals(_mpMusicFile, StringComparison.OrdinalIgnoreCase)) { _mpMusicIdx = i; break; }
         _mpMusicPath = _mpMusicPaths[_mpMusicIdx];
@@ -115,6 +109,7 @@ internal sealed partial class MotionStudio
     {
         if (i < 0 || i >= _mpMusicOptions.Count) return;
         _mpMusicFile = i == 0 ? "" : _mpMusicOptions[i];
+        _mpMusicPickPath = _mpMusicPaths[i];
         MpMusicResolve();
         MpMusicCfgDirty();
         MpMusicSync();
@@ -176,7 +171,18 @@ internal sealed partial class MotionStudio
         MpMusicCfgDirty();
     }
 
-    private void MpSetOffset(float v) { _mpOffset = MathF.Round((Math.Clamp(v, 0f, 1f) * 4f - 2f) * 100f) / 100f; MpMusicCfgDirty(); }
+    // Slider 0..1 ↔ ±MsOffsetSliderMax s (the typed API MsSetMusicOffset takes more).
+    private void MpSetOffset(float v) => MsSetMusicOffset((Math.Clamp(v, 0f, 1f) * 2.0 - 1.0) * MsOffsetSliderMax);
+
+    /// <summary>Music Offset in seconds (slider ±10 s; a typed value up to ±600 s), 0.01 s steps, saved into the selected
+    /// song's song.json (debounced). Re-seeks the music at the next sync.</summary>
+    internal void MsSetMusicOffset(double sec)
+    {
+        _mpOffset = (float)(Math.Round(Math.Clamp(double.IsFinite(sec) ? sec : 0, -MsOffsetMax, MsOffsetMax) * 100.0) / 100.0);
+        MsSongMusicChanged();   // MotionStudio.SongStore.cs
+    }
+
+    internal double MsMusicOffset => _mpOffset;
 
     private string MpVolumeText()
     {
@@ -211,5 +217,5 @@ internal sealed partial class MotionStudio
                 RecessedButton(() => "None", PanelColor, MpMusicDropW - MpPillInset)), Width: MpMusicDropW),
         }, Gap: MpRowGap),
         MpSliderRow("Volume", () => _mpVolume, MpSetVolume, () => MpHasMusic, MpVolumeText),
-        MpSliderRow("Offset", () => (_mpOffset + 2f) / 4f, MpSetOffset, () => MpHasMusic, MpOffsetText));
+        MpSliderRow("Offset", () => Math.Clamp((_mpOffset / (float)MsOffsetSliderMax + 1f) * 0.5f, 0f, 1f), MpSetOffset, () => MpHasMusic, MpOffsetText));
 }

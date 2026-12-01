@@ -1,20 +1,25 @@
 using System;
 using System.Collections.Generic;
-using System.Diagnostics;
 using System.Globalization;
 using System.IO;
-using System.Threading.Tasks;
 using Stellar.Abstractions.Domain;
 using Stellar.Abstractions.Services;
+using Stellar.PhotoStudio.Songs;
 using Stellar.PhotoStudio.Vmd;
 
 namespace Stellar.PhotoStudio;
 
-// Motion Studio — the .vmd files in <game>\stellar\plugindata\experiment\motions\ (created on first use), offered in every
-// STAGE row's pill dropdown. The folder is listed on the main thread when the window opens (a directory listing, cold).
-// Each file's length needs its last bone-key frame, which means streaming the whole bone section (111 bytes per key, MBs
-// for a long dance), so that runs on a worker (VmdReader.PeekLastFrame: managed I/O only) and comes back through
-// IFramework.Post. Results are cached by path + mtime + size, so a re-open rescans only new or changed files.
+// Motion Studio — the motions folder <game>\stellar\plugindata\photostudio\motions\ (created on first use), as SONGS
+// (redesign 2026-12-01): every subfolder = a song, files lying directly in the folder = "Loose files" (Songs/SongLibrary.cs).
+// Listed on the main thread on Refresh / window open (a directory listing, cold). What each file IS — dance / face-lip /
+// camera / music, its length, its first-key arm angle (T-pose hint) and its content fingerprint (song.json rename
+// matching) — needs a pass over the file, so that runs on a worker (MotionStudio.Scan.cs) and comes back through
+// IFramework.Post; results are cached by path + mtime + size, so a re-open rescans only new or changed files.
+//
+// The current window's lists are views of the whole library (song-major, file order inside a song): _mpFiles = dance +
+// face-lip (+ not yet scanned / unreadable) .vmd, offered in every STAGE row's dropdown and as layers; _mpCamFiles = camera
+// files (CAMERA dropdown); the MUSIC dropdown = music files. A Kind change (scan result or a song.json override) moves a
+// file between them (MpRelist) — the same classification everywhere.
 //
 // Dropdown options: ONE shared list for all stage rows — "Stand still" + "<name>  <muted length>". The muted length is a
 // rich-text <color> span (the framework's labels render uGUI/TMP rich text; DropdownElement options are plain strings,
@@ -26,17 +31,30 @@ internal sealed partial class MotionStudio
         public string Path = "", Name = "";
         public DateTime Mtime;
         public long Size;
-        public int Last = MpScanning;   // last bone-key frame; MpScanning while the worker reads it, MpBad if unreadable
+        public int Last = MpScanning;   // last frame of its kind; MpScanning while the worker reads it, MpBad if unreadable,
+                                        // MpCameraFile for a camera file
         public int CamLast;             // camera file (Last == MpCameraFile): its last camera-key frame
         public int Fps = 30;            // frame rate (the Motion fixes "60 FPS" chip, MotionStudio.Fps.cs)
         public string LenText = "";     // muted length, built when Last arrives / the chip changes
+        // Songs (2026-12-01)
+        public MsSong? Song;            // the song folder it lives in
+        public string Rel = "";         // path relative to the song folder ('/'), its song.json key
+        public bool IsMusic;            // .wav / .mp3
+        public VmdKind Auto = VmdKind.Bad;   // kind by content (valid once scanned; music = Music at once)
+        public VmdKind? KindOverride;   // song.json "kind" (Motion fixes Kind combo)
+        public VmdPeekInfo? Info;       // scan result (.vmd; null until scanned)
+        public string Sha1 = "";        // content fingerprint ("" until scanned)
+        public double ArmDeg = double.NaN;   // T-pose hint measure (Vmd/TposeRule.cs; dances only)
+        public bool Scanned;
+
+        public VmdKind Kind => KindOverride ?? Auto;
     }
 
     private const int MpScanning = -2, MpBad = -1, MpCameraFile = -3;   // -3: camera keys, no bone keys (CAMERA section)
     private const string MpStandStill = "Stand still";
 
     private List<MpFile> _mpFiles = new();
-    private readonly Dictionary<string, (DateTime Mtime, long Size, int Last, int CamLast)> _mpScanCache = new(StringComparer.OrdinalIgnoreCase);
+    private List<MpFile> _msAll = new();   // every listed file of every song, song-major
     private readonly List<string> _mpMotionOptions = new() { MpStandStill };
     private ColorRgba _mpOptMuted;
 
@@ -52,82 +70,85 @@ internal sealed partial class MotionStudio
 
     private MpFile? MpFileAt(int i) => i >= 0 && i < _mpFiles.Count ? _mpFiles[i] : null;
 
-    // ── refresh ───────────────────────────────────────────────────────────────────────────────────────────────────
-    private void MpRefresh()
+    // ── refresh (Refresh / window open) ───────────────────────────────────────────────────────────────────────────
+    /// <summary>Re-list the songs (cold: directory listing + each song.json), start the worker scan for new / changed
+    /// files. Skipped while a group loads (the queue points at these MpFile objects — re-listed next open).</summary>
+    internal void MpRefresh()
     {
-        if (_mpState == MpState.Loading) return;   // the queue points at these MpFile objects — re-list next open
-        var list = new List<MpFile>();
+        if (_mpState == MpState.Loading) return;
         var scan = new List<MpFile>();
-        var cams = new List<MpFile>();   // camera-only .vmd (known from the cache) → the CAMERA dropdown, never a dancer's
-        try
+        var notes = new List<string>();
+        List<SongFolder> folders;
+        try { Directory.CreateDirectory(MpDir); folders = SongLibrary.Scan(MpDir, notes); }
+        catch (Exception ex) { _services.Log.Warning($"[MotionStudio] folder read failed: {ex.Message}"); folders = new(); }
+        foreach (var n in notes) _services.Log.Warning("[MotionStudio] folder: " + n);
+        var songs = new List<MsSong>(folders.Count);
+        var all = new List<MpFile>();
+        foreach (var folder in folders)
         {
-            Directory.CreateDirectory(MpDir);
-            foreach (var p in Directory.GetFiles(MpDir, "*.vmd"))
+            var song = MsSongFor(folder);   // keeps a song.json with unsaved changes (MotionStudio.SongStore.cs)
+            foreach (var sf in folder.Files)
             {
-                // "*.vmd" also matches ".vmdx" etc. on Windows (8.3 pattern rule) — keep the exact extension only.
-                if (!Path.GetExtension(p).Equals(".vmd", StringComparison.OrdinalIgnoreCase)) continue;
-                var fi = new FileInfo(p);
-                var f = new MpFile { Path = p, Name = Path.GetFileNameWithoutExtension(p), Mtime = fi.LastWriteTimeUtc, Size = fi.Length };
-                f.Fps = MpFpsOf(f.Name);
-                if (_mpScanCache.TryGetValue(p, out var c) && c.Mtime == f.Mtime && c.Size == f.Size)
-                {
-                    f.CamLast = c.CamLast;
-                    MpSetLast(f, c.Last);
-                    if (c.Last == MpCameraFile) { cams.Add(f); continue; }
-                }
+                var f = new MpFile { Path = sf.Path, Name = sf.Name, Mtime = sf.Mtime, Size = sf.Size, Song = song, Rel = sf.Rel,
+                                     IsMusic = sf.IsMusic, Auto = sf.IsMusic ? VmdKind.Music : VmdKind.Bad };
+                song.Files.Add(f);
+                all.Add(f);
+                if (_mpScanCache.TryGetValue(f.Path, out var c) && c.Mtime == f.Mtime && c.Size == f.Size) MpApplyScan(f, c.Info, c.Sha1);
                 else scan.Add(f);
-                list.Add(f);   // not scanned yet = listed as a motion; a camera result moves it out (MpScanDone)
             }
+            MsApplyDoc(song);   // per-file fixes + Kind overrides from song.json
+            songs.Add(song);
         }
-        catch (Exception ex) { _services.Log.Warning($"[MotionStudio] folder read failed: {ex.Message}"); }
-        list.Sort((a, b) => string.Compare(a.Name, b.Name, StringComparison.OrdinalIgnoreCase));
-        _mpFiles = list;
+        _msSongs = songs;
+        _msAll = all;
+        foreach (var f in all) { f.Fps = MpFpsOf(f); MpSetKindLast(f); }
+        MsImportOldConfig();   // one-time: old config T-pose / FPS name lists → song.json (MotionStudio.SongStore.cs)
+        MpRelist();
+        MsRestoreSong();       // the remembered song (or the first) → offsets + camera tune (MotionStudio.Songs.cs)
+        if (scan.Count > 0) MpScan(scan);   // MotionStudio.Scan.cs
+    }
+
+    // The window's views of the library by EFFECTIVE kind (cold: refresh, a scan result that changed a kind, a Kind
+    // override). Dancers keep their files by path; a file that left the dancer list → that dancer stands still.
+    private void MpRelist()
+    {
+        var motions = new List<MpFile>();
+        var cams = new List<MpFile>();
+        foreach (var f in _msAll)
+        {
+            if (f.IsMusic) continue;                      // MUSIC dropdown (MpMusicRefresh)
+            if (f.Kind == VmdKind.Camera) cams.Add(f);
+            else if (f.Kind != VmdKind.Music) motions.Add(f);   // dance, face-lip, still scanning, unreadable ("—")
+        }
+        if (_mpState == MpState.Loading)
+            foreach (var c in cams) if (MpAssigned(c)) { MpCancel(); break; }   // its conversion would only fail
+        _mpFiles = motions;
         MpCamSetFiles(cams);       // CAMERA dropdown (MotionStudio.CameraPanel.cs)
-        MpRemapMotions();          // each dancer keeps its file by path (MotionStudio.Stage.cs)
+        MpRemapMotions();          // each dancer keeps its file + layers by path (MotionStudio.Stage.cs, .Layers.cs)
         MpRebuildMotionOptions();
-        MpMusicRefresh();          // .wav/.mp3 listing (MotionStudio.Music.cs)
-        MpStatusDirty();
-        if (scan.Count > 0) MpScan(scan);
-    }
-
-    // WORKER: header + last frame per file; each result is posted back on its own so the rows fill in as it goes.
-    private void MpScan(List<MpFile> files)
-    {
-        var fw = _services.Framework;
-        var jobs = new List<(string Path, DateTime Mtime, long Size)>(files.Count);
-        foreach (var f in files) jobs.Add((f.Path, f.Mtime, f.Size));
-        Task.Run(() =>
-        {
-            foreach (var (path, mtime, size) in jobs)
-            {
-                int last, camLast = 0;
-                try { last = VmdReader.PeekLastFrame(path, out bool cam); if (cam) { camLast = last; last = MpCameraFile; } }
-                catch { last = MpBad; }
-                fw.Post(() => MpScanDone(path, mtime, size, last, camLast));
-            }
-        });
-    }
-
-    // MAIN THREAD (Post).
-    private void MpScanDone(string path, DateTime mtime, long size, int last, int camLast)
-    {
-        _mpScanCache[path] = (mtime, size, last, camLast);
-        if (last == MpCameraFile) { MpCamFileFound(path, mtime, camLast); return; }   // .CameraPanel.cs: out of the dancer list
-        foreach (var f in _mpFiles)
-        {
-            if (f.Mtime != mtime || !f.Path.Equals(path, StringComparison.OrdinalIgnoreCase)) continue;
-            MpSetLast(f, last);
-            if (last == MpBad && MpAssigned(f)) MpFailBadFile(f);
-        }
-        MpRebuildMotionOptions();
-        MpPartRecalc();
+        MpMusicRefresh();          // music listing (MotionStudio.Music.cs)
         MpStatusDirty();
     }
 
     private bool MpAssigned(MpFile f)
     {
-        for (int i = 0; i <= _mpCopyCount; i++) if (_mpDancers[i]?.Motion == f) return true;
+        for (int i = 0; i <= _mpCopyCount; i++)
+            if (_mpDancers[i] is { } d && (d.Motion == f || d.Layers.Contains(f))) return true;
         return false;
+    }
+
+    // Last / length text from the effective kind (a Kind override changes what "length" means).
+    private static void MpSetKindLast(MpFile f)
+    {
+        if (f.IsMusic || !f.Scanned) { MpSetLast(f, f.IsMusic ? 0 : MpScanning); return; }
+        var info = f.Info;
+        if (info == null || info.Kind == VmdKind.Bad) { MpSetLast(f, MpBad); return; }
+        switch (f.Kind)
+        {
+            case VmdKind.Camera: f.CamLast = info.CameraLast; MpSetLast(f, MpCameraFile); break;
+            case VmdKind.FaceLip: MpSetLast(f, Math.Max(info.BoneLast, info.MorphLast)); break;
+            default: MpSetLast(f, info.BoneLast > 0 ? info.BoneLast : info.MorphLast); break;
+        }
     }
 
     // Length text at the file's own rate (a camera file: its last camera key).
@@ -151,12 +172,14 @@ internal sealed partial class MotionStudio
     // Window shown, 10 Hz: a theme switch re-tints the muted length spans (the list is rebuilt only then).
     private void MpThemeCheck() { if (!MutedColor().Equals(_mpOptMuted)) MpRebuildMotionOptions(); }
 
-    private void MpOpenFolder()
+    /// <summary>Open the motions folder (or a song's folder) in Explorer.</summary>
+    private void MpOpenFolder(MsSong? song = null)
     {
+        string dir = song?.Folder.Dir ?? MpDir;
         try
         {
-            Directory.CreateDirectory(MpDir);
-            if (!FolderOpener.Open(MpDir)) _services.Log.Warning("[MotionStudio] open folder failed: " + MpDir);   // Explorer / winebrowser (PS)
+            Directory.CreateDirectory(dir);
+            if (!FolderOpener.Open(dir)) _services.Log.Warning("[MotionStudio] open folder failed: " + dir);   // Explorer / winebrowser (PS)
         }
         catch (Exception ex) { _services.Log.Warning($"[MotionStudio] open folder failed: {ex.Message}"); }
     }

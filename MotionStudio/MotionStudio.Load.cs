@@ -18,7 +18,7 @@ namespace Stellar.PhotoStudio;
 // its clip — so it holds its last pose until the group's part ends (MotionStudio.Play.cs). The part is counted in
 // reference frames and mapped to each file's own frame rate first (a "60 FPS" file: ×2 — MotionStudio.Fps.cs).
 //
-// Cache key: file + mtime + dancer part + rig hash (first 16 bytes of the DANCER'S OWN RigDefinitionBlob: yours for You and
+// Cache key: file + mtime + dancer part + the ordered layer files ("" without; MpLayersKey, MotionStudio.Layers.cs) + rig hash (first 16 bytes of the DANCER'S OWN RigDefinitionBlob: yours for You and
 // photo copies, its own for a Clone player / monster copy — MotionStudio.Rigs.cs; the job converts on that rig)
 // + the Motion fixes T-pose angle when that motion has it on + "|fps 60" for a 60 FPS file (MpClipKey,
 // MotionStudio.Fixes.cs)
@@ -45,6 +45,7 @@ internal sealed partial class MotionStudio
     {
         public string Key = "";
         public MpFile File = null!;
+        public List<string>? Layers;   // layer file paths on top of File, in order (MotionStudio.Layers.cs); part of Key
         public int Start, End;
         public double Tpose;   // Motion fixes: arm tilt this conversion uses (0 = off), part of Key
         public int Fps;        // Motion fixes "60 FPS": the file's frame rate this conversion uses, part of Key
@@ -106,12 +107,13 @@ internal sealed partial class MotionStudio
             if (d.Motion is not { Last: > 0 } f) continue;
             MpDancerPart(f, out var s, out var e);
             var skirt = MpSkirtFor(d);   // per-dancer override or the global setting → one clip per distinct (strength, mode)
-            string key = MpClipKey(f, s, e, d.RigHash, skirt, out var tpose);
+            string key = MpClipKey(f, s, e, d.RigHash, skirt, out var tpose) + MpLayersKey(d);   // "" without layers
             MpNeed? n = null;
             foreach (var x in _mpNeeds) if (x.Key == key) { n = x; break; }
             if (n == null)
             {
-                n = new MpNeed { Key = key, File = f, Start = s, End = e, Tpose = tpose, Fps = f.Fps, Skirt = skirt, RigHash = d.RigHash,
+                n = new MpNeed { Key = key, File = f, Layers = d.Layers.Count > 0 ? d.Layers.ConvertAll(l => l.Path) : null,
+                               Start = s, End = e, Tpose = tpose, Fps = f.Fps, Skirt = skirt, RigHash = d.RigHash,
                                PartialUp = _mpPartialUp, PartialAlign = _mpPartialAlign, Legs = _mpLegFollow, BeastFour = _mpBeastFour,
                                Done = MpCached(key) };
                 _mpNeeds.Add(n);
@@ -137,7 +139,7 @@ internal sealed partial class MotionStudio
         if (MpBusyOther) return;
         // A Motion fixes re-conversion (MotionStudio.Fixes.cs) may have produced this very clip while we waited.
         if (MpCached(next.Key) is { } hit) { next.Done = hit; MpStatusDirty(); MpPumpLoad(); return; }
-        var job = new ApVmdJob { Name = "mp" + (++_mpSeq), VmdPath = next.File.Path, Start = next.Start, End = next.End,
+        var job = new ApVmdJob { Name = "mp" + (++_mpSeq), VmdPath = next.File.Path, LayerPaths = next.Layers, Start = next.Start, End = next.End,
                                  TposeDeg = next.Tpose, Fps = next.Fps, PartialUp = next.PartialUp, PartialAlign = next.PartialAlign, LegFollow = next.Legs,
                                  BeastFour = next.BeastFour,
                                  Done = MpJobDone };
@@ -146,7 +148,7 @@ internal sealed partial class MotionStudio
         _mpJob = job;
         _mpJobNeed = next;
         MpStatusDirty();
-        MpStageLog($"convert {next.File.Name} frames {next.Start}..{next.End} on rig {MpRigShort(next.RigHash)}{(job.HipRefRig == null ? " (yours)" : " (dancer's own)")}");
+        MpStageLog($"convert {next.File.Name} frames {next.Start}..{next.End}{(next.Layers == null ? "" : $" + {next.Layers.Count} layer(s)")} on rig {MpRigShort(next.RigHash)}{(job.HipRefRig == null ? " (yours)" : " (dancer's own)")}");
         try { ApVmdBegin(job, rig); }
         catch (Exception ex)
         {

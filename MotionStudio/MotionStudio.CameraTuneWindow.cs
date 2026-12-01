@@ -8,9 +8,9 @@ namespace Stellar.PhotoStudio;
 // Opened from the CAMERA row-2 "Tune…" pill centred on the Motion Player and in front (WindowCenterer.OpenCentred, house
 // rule). 360 px. Structure follows the Motion fixes / Clone player windows:
 //   header      40 px accent tile + the Motion Player glyph, "Camera tune · <camera file>", muted status line
-//   FINE-TUNE   "saved for this camera file": three rows [label 64 | square-knob slider 148 | value 56 | round "?"]
-//               Height ±0.5 m (0.01) · Distance ±1 m (0.01, + = back) · Zoom 70–130 % (1 %), then a right-aligned
-//               Neutral "Reset" pill (all → 0 / 0 / 100 %). Inner width 316 = 64 + 148 + 56 + 24 + 3×8.
+//   FINE-TUNE   "saved for this song": three rows [label 64 | square-knob slider 148 | value 56 | round "?"]
+//               Height ±5 m · Distance ±10 m (+ = back) · Side ±5 m (help id 5) · Zoom 25–300 % (1 %), then a right-aligned
+//               Neutral "Reset" pill (all → 0 / 0 / 0 / 100 %); saved per SONG (2026-12-01; window goes in phase 2b). Inner width 316 = 64 + 148 + 56 + 24 + 3×8.
 // No camera file loaded → sliders recessed (fw ≥ 2.31 SliderElement.Enabled), Reset recessed; the "?" stay live.
 // The "?" share the Motion fixes help popover (MotionStudio.FixesTip.cs, help ids 1..3).
 // State / probe / engine hook: MotionStudio.CameraTune.cs.
@@ -28,6 +28,8 @@ internal sealed partial class MotionStudio
                                           "Use it when shots cut off heads or show too much floor.";
     private const string MpctHelpDist = "Moves the camera along the direction it looks. + = further back (more fits in), " +
                                         "- = closer.";
+    private const string MpctHelpSide = "Slides the whole camera path sideways. + = to the right (seen from in front of " +
+                                        "the dancers), - = to the left.";
     private const string MpctHelpZoom = "Changes how much the camera file zooms. Above 100 % = closer, below 100 % = wider. " +
                                         "Use it if every shot looks too tight or too loose.";
 
@@ -50,6 +52,7 @@ internal sealed partial class MotionStudio
         try { _mpctCenterer?.Stop(); } catch { }
         _mpctWindow?.SetVisible(false);
         MpfCloseTipOf(1, 3);   // its help popover, if one of ours is open
+        MpfCloseTipOf(5, 5);   // Side
     }
 
     private bool MpctHasFile() => _mpCamTrack != null;
@@ -80,16 +83,18 @@ internal sealed partial class MotionStudio
             }, Gap: 2f),
         }, Gap: 10f),
         SectionPanel(() => "Fine-tune", () => "saved for this camera file",
-            MpctRow("Height", MpCamTuneHGet, MpCamTuneHSet, (float)-MpCamTuneHMax, (float)MpCamTuneHMax, MpCamTuneHLabel,
+            MpctRow("Height", MpCamTuneHGet, MpCamTuneHSet, (float)-MsCamHeightMax, (float)MsCamHeightMax, MpCamTuneHLabel,
                 1, "Height", MpctHelpHeight),
-            MpctRow("Distance", MpCamTuneDGet, MpCamTuneDSet, (float)-MpCamTuneDMax, (float)MpCamTuneDMax, MpCamTuneDLabel,
+            MpctRow("Distance", MpCamTuneDGet, MpCamTuneDSet, (float)-MsCamDistMax, (float)MsCamDistMax, MpCamTuneDLabel,
                 2, "Distance", MpctHelpDist),
-            MpctRow("Zoom", MpCamTuneZGet, MpCamTuneZSet, (float)(MpCamTuneZMin * 100), (float)(MpCamTuneZMax * 100),
+            MpctRow("Side", MpCamTuneSGet, MpCamTuneSSet, (float)-MsCamSideMax, (float)MsCamSideMax, MpCamTuneSLabel,
+                5, "Side", MpctHelpSide),
+            MpctRow("Zoom", MpCamTuneZGet, MpCamTuneZSet, (float)(MsCamZoomSliderMin * 100), (float)(MsCamZoomSliderMax * 100),
                 MpCamTuneZLabel, 3, "Zoom", MpctHelpZoom),
             new RowElement(new HudElement[]
             {
                 new SpacerElement(0f),   // flexible: Reset sits at the right edge
-                MpPillCell(PillOrRecessed(MpctHasFile, NeutralButton(() => "Reset", MpCamTuneReset, MpctResetW - MpPillInset),
+                MpPillCell(PillOrRecessed(MpctHasFile, NeutralButton(() => "Reset", MsResetCameraTune, MpctResetW - MpPillInset),
                     () => "Reset", PanelColor, MpctResetW - MpPillInset), MpctResetW),
             }, Gap: MpRowGap)),
     }, Gap: 8f);
