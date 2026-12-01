@@ -31,6 +31,7 @@ internal sealed partial class MotionStudio
     private sealed class ApVmdJob
     {
         public string Name = "", VmdPath = "";
+        public List<string>? LayerPaths;   // Motion Studio layers (face / lip / any .vmd) on top of VmdPath, in order (VmdLayers.Merge)
         public string? PmxPath;
         public int? Start, End;
         public bool Save, NoIk;
@@ -150,7 +151,8 @@ internal sealed partial class MotionStudio
         }
         var res = VmdConverter.Convert(new VmdConvertInput
         {
-            Vmd = File.ReadAllBytes(job.VmdPath), Skeleton = sk, Rig = rig, Mapping = mapping,
+            Vmd = File.ReadAllBytes(job.VmdPath), Layers = job.LayerPaths?.ConvertAll(File.ReadAllBytes),
+            Skeleton = sk, Rig = rig, Mapping = mapping,
             IdleClip = idle, StandingHipY = hipY, StandingHipNote = hipNote, Start = job.Start, End = job.End, NoIk = job.NoIk, ArmRestTiltDeg = job.TposeDeg, Fps = job.Fps, Progress = log,
             SkirtStrength = job.Skirt, SkirtDynamic = job.SkirtDynamic, SkirtSharedPivot = job.SkirtShared, SkirtRigs = skirtRigs,
             PartialUp = job.PartialUp, PartialArmAlign = job.PartialAlign, LegFollow = job.LegFollow, BeastFour = job.BeastFour,

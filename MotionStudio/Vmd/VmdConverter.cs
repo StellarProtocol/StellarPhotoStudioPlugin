@@ -21,6 +21,8 @@ namespace Stellar.PhotoStudio.Vmd;
 internal sealed class VmdConvertInput
 {
     public byte[] Vmd = Array.Empty<byte>();
+    public List<byte[]>? Layers;             // layer files (face / lip / any .vmd), in order: each replaces the dance's same-named
+                                             // bone + morph tracks (VmdLayers.Merge); null / empty = the dance alone (hash unchanged)
     public MmdSkeleton Skeleton = null!;
     public GameRig Rig = null!;              // MUTATED (standing-hip rest override) → one instance per conversion
     public BoneMapping Mapping = null!;
@@ -68,6 +70,7 @@ internal static class VmdConverter
         var res = new VmdConvertResult();
         var rep = res.Report;
         var motion = VmdReader.Read(inp.Vmd);
+        if (inp.Layers is { Count: > 0 } lay) motion = VmdLayers.Merge(motion, lay.ConvertAll(VmdReader.Read));
         var rig = inp.Rig;
         var synth = new List<string>();
         var sk = SemiStandard.Augment(inp.Skeleton, motion, synth);   // same object when the motion needs nothing added
@@ -257,6 +260,7 @@ internal static class VmdConverter
             start, end, inp.YawDeg, inp.ZeroTangents ? "zero" : "fd", p.X, p.Y, p.Z, inp.Skeleton.Name,
             inp.ArmRestTiltDeg != 0 ? "|tpose " + inp.ArmRestTiltDeg.ToString("R", CultureInfo.InvariantCulture) : "")));   // unchanged when off (Python parity)
         foreach (var b in rig.Bones) md5.AppendData(b.Hash);
+        if (inp.Layers != null) foreach (var l in inp.Layers) { md5.AppendData(Encoding.UTF8.GetBytes("|layer")); md5.AppendData(l); }   // none → unchanged
         if (extra.Length > 0) md5.AppendData(Encoding.UTF8.GetBytes(extra));   // "" for full bodies (hash unchanged)
         if (inp.SkirtStrength > 0)   // skirt off → hash unchanged (parity)
         {
