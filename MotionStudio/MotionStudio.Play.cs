@@ -275,7 +275,8 @@ internal sealed partial class MotionStudio
         MpStatusDirty();
     }
 
-    // 0..1 over the group's part. Playing: follows the clock until you drag it; Frozen: the held pose.
+    // 0..1 over the group's part. Playing: follows the clock until you drag it — then the hand, and the drop seeks
+    // everything there on release (MotionStudio.Seek.cs); Frozen: the held pose.
     private float MpFrameGet()
     {
         float len = MpPartLen;
@@ -289,7 +290,7 @@ internal sealed partial class MotionStudio
         if (!MpGroupActive) return;
         float t = MpSnapT(Math.Clamp(v, 0f, 1f) * MpPartLen);
         if (_mpState == MpState.Frozen) { _mpFrozenT = t; MpStatusDirty(); }   // re-posed by the 10 Hz tick
-        else { _mpFrameT = t; _mpFrameTouched = true; }                          // Freeze here uses it
+        else { _mpFrameT = t; _mpFrameTouched = true; _msSeekHeld = true; }     // seeks on release (.Seek.cs)
     }
 
     private void MpToggleLoop()

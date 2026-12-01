@@ -37,4 +37,8 @@ internal static class PlayClock
     /// <summary>Reference frames → a file's frames (a 60 fps file against a 30 fps part: ×2).</summary>
     public static int FromRef(int frames, int fileFps, int refFps) =>
         fileFps == refFps ? frames : (int)MathF.Round(frames * (float)fileFps / refFps);
+
+    /// <summary>Clock anchor so that <see cref="SharedT"/> reads <paramref name="t"/> right now (a seek while playing:
+    /// t0 = now − t).</summary>
+    public static float AnchorFor(float now, float t) => now - t;
 }

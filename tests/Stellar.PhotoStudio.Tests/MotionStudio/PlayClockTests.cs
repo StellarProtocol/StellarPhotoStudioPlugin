@@ -41,4 +41,14 @@ public sealed class PlayClockTests
         PlayClock.FilePart(300, 900, 30, 30, fileLast: 100, out s, out e);   // file ends before the part starts
         Assert.Equal((99, 100), (s, e));
     }
+
+    [Fact]
+    public void A_seek_re_anchors_the_clock_to_the_dropped_time_and_keeps_loop()
+    {
+        float now = 100f;
+        float t0 = PlayClock.AnchorFor(now, 7.5f);
+        Assert.Equal(7.5f, PlayClock.SharedT(now - t0, 10f, loop: true), 3);
+        Assert.Equal(1.5f, PlayClock.SharedT(now + 4f - t0, 10f, loop: true), 3);    // plays on and wraps
+        Assert.Equal(10f, PlayClock.SharedT(now + 4f - t0, 10f, loop: false), 3);    // plays on and holds the end
+    }
 }

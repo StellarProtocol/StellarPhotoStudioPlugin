@@ -13,13 +13,14 @@ namespace Stellar.PhotoStudio;
 // Frame box = the exact MMD frame of the group's reference file (Start offset included, so it equals MMD's timeline):
 // abs frame = _mpGroupStart + rel·fps, fps = _mpGroupFps (You's / the first dancer's file, 30 or 60 — .Fps.cs). Live while
 // playing; the string is rebuilt only when the frame number changes, and only when the window polls it (UI rate), never
-// per game frame. Typing + Enter → everyone (and the MMD camera, which reads the shared clock per frame) freezes exactly
-// on that frame (MpFreezeAt). No group → the box shows the part's start frame, locked.
+// per game frame. Typing + Enter → while playing, everyone (dancers, music, the MMD camera) jumps to that frame and plays
+// on (MsSeekTo, MotionStudio.Seek.cs); while frozen, everyone freezes exactly on it (MpFreezeAt). No group → the box shows
+// the part's start frame, locked.
 // Typing vs the live re-seed: InputElement re-seeds the field whenever Get() changes, so from the first keystroke Get
 // returns the TYPED text (held until submit) instead of the live frame. OnChange ignores the echo of our own seed. The
 // framework calls Submit on Enter AND on blur; a submit with nothing typed is ignored, a typed one applies either way.
 //
-// ‹ / › = one frame back / forward while frozen; pressed while playing they freeze first (at the current frame), then step.
+// ‹ / › = one frame back / forward: frozen → re-posed there; playing → everyone jumps one frame and plays on (MsSeekTo).
 // Round icon buttons: 28×28 Bubble r13 (RoundRadius) → Selectable{Bare}, Neutral fill on the panel, hover lighter; their
 // recessed twin while no group is on stage. Glyphs are plain-text "‹" / "›" ("›" renders in the game font, KB §6).
 internal sealed partial class MotionStudio
@@ -65,23 +66,26 @@ internal sealed partial class MotionStudio
             MpFrameJump(frame);
     }
 
-    // Freeze everyone exactly on absolute frame `frame` (clamped to the part on stage).
+    // Absolute frame `frame` (clamped to the part on stage): playing → everyone jumps there and plays on; frozen → freezes on it.
     private void MpFrameJump(int frame)
     {
         if (!MpGroupActive) return;
         int rel = Math.Clamp(frame - _mpGroupStart, 0, _mpGroupEnd - _mpGroupStart);
+        if (_mpState == MpState.Playing) { MsSeekTo(rel / (float)_mpGroupFps, "frame box"); return; }
         MpFreezeAt(rel / (float)_mpGroupFps);
         MpStageLog($"frame box: frozen on frame {_mpGroupStart + rel} ({_mpGroupFps} fps)");
     }
 
-    // ‹ / ›: playing → freeze at the current frame first; then one frame back / forward (held at the part's ends).
+    // ‹ / ›: one frame back / forward from the current one (held at the part's ends) — playing: a seek, frozen: a re-pose.
     private void MpFrameStep(int dir)
     {
         if (!MpGroupActive) return;
-        if (_mpState != MpState.Frozen) MpFreeze();
-        int cur = (int)MathF.Round(_mpFrozenT * _mpGroupFps);
+        bool playing = _mpState == MpState.Playing;
+        int cur = (int)MathF.Round((playing ? MpSharedT() : _mpFrozenT) * _mpGroupFps);
         int next = Math.Clamp(cur + dir, 0, _mpGroupEnd - _mpGroupStart);
-        if (next != cur) MpFreezeAt(next / (float)_mpGroupFps);
+        if (next == cur) return;
+        if (playing) MsSeekTo(next / (float)_mpGroupFps, dir < 0 ? "‹" : "›");
+        else MpFreezeAt(next / (float)_mpGroupFps);
     }
 
     // "frame" / "frame · 60 fps" — two cached strings per language.

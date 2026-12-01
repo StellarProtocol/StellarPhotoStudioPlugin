@@ -129,6 +129,7 @@ internal sealed partial class MotionStudio
         {
             if (_mpState == MpState.Loading) MpPumpLoad();   // next conversion (a Motion fixes re-conversion may have held it)
             MsSwapPump();        // a file swapped while playing, once the converter is free (one counter check when none)
+            MsSeekTick();        // timeline dropped while playing → everyone jumps there (MotionStudio.Seek.cs)
             MpPollReady();       // copies still loading (MotionStudio.Stage.cs)
             MpWatchPlayback();   // you walked / frozen re-pose (MotionStudio.Play.cs)
             MpDriveSync();       // backstop: per-tick drive on/off (MotionStudio.CopyDrive.cs)
