@@ -160,6 +160,7 @@ internal sealed partial class MotionStudio
             catch (Exception ex) { MpStageLog($"clone {j.Match.Name}: RenderComp.SetRenderActive failed {ApMsg(ex)}"); }
         }
         if (MpVisReady()) MpVisApply(j.Clone!, d.Uid, hideWeapon: true);   // visible from its first frame, no weapon
+        MpClearGameAction(d, $"clone {j.Match.Name} in", idle: true);   // plain idle, never an inherited action (.ActionClear.cs)
         _mpGhostShowNext = MpNow + MpGhostShowEvery;
         MpPartRecalc();
         MpStatusDirty();

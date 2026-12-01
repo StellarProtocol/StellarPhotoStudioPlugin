@@ -241,7 +241,7 @@ internal sealed partial class MotionStudio
         int n = _mpCopyCount + 1;
         var d = new MpDancer
         {
-            Model = j.Model, Ptr = MpPtrOf(j.Model), Created = MpNow, NextPoll = MpNow, Ghost = j.Kind, Label = j.Label,
+            Model = j.Model, Ptr = MpPtrOf(j.Model), Created = MpNow, NextPoll = MpNow, Ghost = j.Kind, Label = j.Label, IsMonster = true,
             Uid = j.Probe.Uid, Ready = true, Mesh = j.Probe.Mesh, Hip = j.Probe.Hip,
             Motion = you.Motion, MotionIdx = you.MotionIdx,   // You's motion, else Stand still
         };

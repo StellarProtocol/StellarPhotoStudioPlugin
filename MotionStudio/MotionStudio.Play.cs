@@ -118,6 +118,7 @@ internal sealed partial class MotionStudio
             d.Need = null;
             d.Driven = d.Clip != null;
             d.Laid = false;
+            d.ActCleared = false;   // each group clears the game's action once before its first pose (MpPushDancer)
             d.LastNorm = -1f;
         }
         var you = MpYou;
@@ -186,6 +187,9 @@ internal sealed partial class MotionStudio
     {
         if (!d.Laid)
         {
+            // A running game emote/action would fight our clip: end it first (once per group; a failed lay that
+            // retries next tick doesn't re-clear). MotionStudio.ActionClear.cs.
+            if (!d.ActCleared) MpClearGameAction(d, d.IsYou ? "You, first pose" : "copy, first pose", idle: false);
             if (!MpPlayOn(d.Clip!.Clip, d.Uid, _mpPlayLayer, MpEnterFade, 0f, norm, quiet: false, setLayer: true)) return;
             d.Laid = true;
             d.LastNorm = norm;

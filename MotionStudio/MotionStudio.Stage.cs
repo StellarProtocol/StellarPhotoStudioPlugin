@@ -46,6 +46,8 @@ internal sealed partial class MotionStudio
         public MpNeed? Swap;           // new file set picked WHILE playing, queued for conversion (MotionStudio.HotSwap.cs)
         public bool Driven;            // driven right now (You: false once you walked away)
         public bool Laid;              // its first PlayClip (SetAnimatorLayerData + fade-in) was sent
+        public bool ActCleared;        // the game's action/emote was cleared off it this group (MotionStudio.ActionClear.cs)
+        public bool IsMonster;         // an Add monster dancer (no game emotes → never cleared)
         public float LastNorm = -1f;   // last normTime sent (skip unchanged)
         public MpFace? Face;           // face driven (MotionStudio.Face.cs); null = normal game face
         public bool FaceTried;         // attach attempted this group (a failure isn't retried every tick)
@@ -198,6 +200,9 @@ internal sealed partial class MotionStudio
             return;
         }
         MpStageLog($"copy {slot}: ready uid={d.Uid} after {age.ToString("0.00", CultureInfo.InvariantCulture)} s");
+        // A copy of you made mid-emote starts inside that emote (CloneModelForPhoto copies your live action state):
+        // back to plain idle before anything drives it (MotionStudio.ActionClear.cs).
+        MpClearGameAction(d, $"copy {slot} ready", idle: true);
         MpVerifyCopies(slot);
         MpStatusDirty();
     }
