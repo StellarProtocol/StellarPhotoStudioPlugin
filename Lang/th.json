@@ -647,7 +647,7 @@
   "ms.cam.side": "ด้านข้าง",
   "ms.cam.zoom": "ซูม",
   "ms.cam.hideHud": "ซ่อน HUD",
-  "ms.cam.mouse": "เมาส์จะถูกล็อกขณะเปิด",
+  "ms.cam.mouse": "เมาส์ถูกล็อกขณะเปิด · กด Esc เพื่อออก",
   "ms.cam.reset": "รีเซ็ต",
   "ms.more.cap": "เพิ่มเติม",
   "ms.more.hint": "ใช้เมื่อมีอะไรดูแปลก ๆ",

@@ -3,13 +3,15 @@ using System.Diagnostics;
 using System.Globalization;
 using System.Linq.Expressions;
 using System.Reflection;
+using Stellar.Abstractions.Domain;
 using UnityEngine;
 
 namespace Stellar.PhotoStudio;
 
 // Motion Studio MMD camera — game-side plumbing (engine: MotionStudio.Camera.cs; KB MMD-Camera.md): binding the
 // ModelTalk setters into compiled delegates, enum-arg calls, the brain blend save / restore, the input ignore, the HUD
-// hide and the [MpCam] report. All cold except the bound delegates, which the frame handler calls.
+// hide (game HUD + Stellar overlay, one SceneVisibility token) and the [MpCam] report. All cold except the bound
+// delegates, which the frame handler calls.
 internal sealed partial class MotionStudio
 {
     // ── binding (cold, once per CameraManager proxy type) ─────────────────────────────────────────────────────────
@@ -130,18 +132,24 @@ internal sealed partial class MotionStudio
         catch (Exception ex) { _services.Log.Warning($"[MpCam] input ignore {(on ? "set" : "clear")}: {ApMsg(ex)}"); return false; }
     }
 
-    // Z.UIMgr:HideAllActiveViews() hides every open non-Permanent view; ShowAllActiveViews() shows the still-active ones
-    // again (ui_manager.lua:315-341). One-shot DoString each (cold).
+    // Hide HUD = ONE framework SceneVisibility token: GameHud (ZUiRoot.SetUIInvisible, the whole game UI root — a superset
+    // of the Lua Z.UIMgr:HideAllActiveViews() this used before, and re-asserted by the framework after a cutscene / UI
+    // rebuild) + StellarOverlay (every Stellar window and overlay, this plugin's own included — Esc is the way back,
+    // MpCamFrame). Nameplates are NOT hidden: the dancers are players / copies. Tokens are ref-counted per layer, so a
+    // Photo Studio Hide All held at the same time keeps its layers hidden when this one is released (and vice versa).
+    private const VisibilityLayers MpCamHudLayers = VisibilityLayers.GameHud | VisibilityLayers.StellarOverlay;
+    private IDisposable? _mpCamHudToken;
+
     private void MpCamHud(bool hide)
     {
-        if (!_services.Lua.Ready) { _services.Log.Warning("[MpCam] Lua not ready — HUD unchanged"); return; }
+        if (hide == (_mpCamHudToken != null)) return;
         try
         {
-            _services.Lua.DoString(hide ? "pcall(function() Z.UIMgr:HideAllActiveViews() end)"
-                                        : "pcall(function() Z.UIMgr:ShowAllActiveViews() end)");
-            _mpCamHudHidden = hide;
+            if (hide) _mpCamHudToken = _services.SceneVisibility.Hide(MpCamHudLayers);
+            else { var t = _mpCamHudToken; _mpCamHudToken = null; t?.Dispose(); }
         }
         catch (Exception ex) { _services.Log.Warning($"[MpCam] HUD {(hide ? "hide" : "show")}: {ApMsg(ex)}"); }
+        _mpCamHudHidden = _mpCamHudToken != null;
     }
 
     // ── report ────────────────────────────────────────────────────────────────────────────────────────────────────

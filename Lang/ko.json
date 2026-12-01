@@ -647,7 +647,7 @@
   "ms.cam.side": "측면",
   "ms.cam.zoom": "줌",
   "ms.cam.hideHud": "HUD 숨기기",
-  "ms.cam.mouse": "켜져 있는 동안 마우스가 잠깁니다",
+  "ms.cam.mouse": "켜져 있는 동안 마우스 잠김 · Esc로 종료",
   "ms.cam.reset": "초기화",
   "ms.more.cap": "더 보기",
   "ms.more.hint": "뭔가 이상할 때만",

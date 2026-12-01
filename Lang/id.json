@@ -647,7 +647,7 @@
   "ms.cam.side": "Samping",
   "ms.cam.zoom": "Zoom",
   "ms.cam.hideHud": "Sembunyikan HUD",
-  "ms.cam.mouse": "mouse terkunci saat aktif",
+  "ms.cam.mouse": "mouse terkunci saat aktif · Esc untuk keluar",
   "ms.cam.reset": "Atur ulang",
   "ms.more.cap": "Lainnya",
   "ms.more.hint": "hanya jika ada yang terlihat aneh",

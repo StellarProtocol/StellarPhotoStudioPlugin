@@ -647,7 +647,7 @@
   "ms.cam.side": "Gilid",
   "ms.cam.zoom": "Zoom",
   "ms.cam.hideHud": "Itago ang HUD",
-  "ms.cam.mouse": "naka-lock ang mouse habang naka-on",
+  "ms.cam.mouse": "naka-lock ang mouse habang naka-on · Esc para lumabas",
   "ms.cam.reset": "I-reset",
   "ms.more.cap": "Iba pa",
   "ms.more.hint": "kung may mukhang mali lang",
