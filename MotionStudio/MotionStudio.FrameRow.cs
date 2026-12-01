@@ -1,0 +1,132 @@
+using System;
+using System.Globalization;
+using Stellar.Abstractions.Domain;
+using Stellar.Abstractions.Services;
+
+namespace Stellar.PhotoStudio;
+
+// Motion Studio — PLAY row 4 (approved addendum EXACT FRAME row + FREEZE/RESUME toggle, 2026-11-19):
+//   [‹ 28] [frame box 70] [› 28] muted "f · 30 fps" (or "f · 60 fps") … right-aligned ONE 120 px toggle pill:
+//   "Freeze here" (Neutral) while playing / "Resume" (Primary) while frozen / recessed "Freeze here" with no group.
+// It replaced the old [Freeze here][Resume] pair: same 28 px row, so the window keeps its height.
+//
+// Frame box = the exact MMD frame of the group's reference file (Start offset included, so it equals MMD's timeline):
+// abs frame = _mpGroupStart + rel·fps, fps = _mpGroupFps (You's / the first dancer's file, 30 or 60 — .Fps.cs). Live while
+// playing; the string is rebuilt only when the frame number changes, and only when the window polls it (UI rate), never
+// per game frame. Typing + Enter → everyone (and the MMD camera, which reads the shared clock per frame) freezes exactly
+// on that frame (MpFreezeAt). No group → the box shows the part's start frame, locked.
+// Typing vs the live re-seed: InputElement re-seeds the field whenever Get() changes, so from the first keystroke Get
+// returns the TYPED text (held until submit) instead of the live frame. OnChange ignores the echo of our own seed. The
+// framework calls Submit on Enter AND on blur; a submit with nothing typed is ignored, a typed one applies either way.
+//
+// ‹ / › = one frame back / forward while frozen; pressed while playing they freeze first (at the current frame), then step.
+// Round icon buttons: 28×28 Bubble r13 (RoundRadius) → Selectable{Bare}, Neutral fill on the panel, hover lighter; their
+// recessed twin while no group is on stage. Glyphs are plain-text "‹" / "›" ("›" renders in the game font, KB §6).
+internal sealed partial class MotionStudio
+{
+    private const float MpFrBoxW = 70f, MpFrStepW = 28f, MpFrToggleW = 120f;
+
+    private int _mpFrBoxKey = int.MinValue;
+    private string _mpFrBoxText = "";
+    private bool _mpFrEditing;
+    private string _mpFrEdit = "";
+    private readonly bool[] _mpFrStepHover = new bool[2];   // 0 = ‹, 1 = ›
+
+    // ── frame box ─────────────────────────────────────────────────────────────────────────────────────────────────
+    private int MpFrameNow() =>
+        MpGroupActive ? _mpGroupStart + (int)MathF.Round(MpSharedT() * _mpGroupFps) : (_mpPartLast > 0 ? _mpStart : 0);
+
+    private string MpFrameBoxGet()
+    {
+        if (_mpFrEditing)
+        {
+            if (MpGroupActive) return _mpFrEdit;
+            _mpFrEditing = false;   // the group ended while typing: back to the live value
+        }
+        int f = MpFrameNow();
+        if (f != _mpFrBoxKey) { _mpFrBoxKey = f; _mpFrBoxText = f.ToString(CultureInfo.InvariantCulture); }
+        return _mpFrBoxText;
+    }
+
+    private void MpFrameBoxChange(string? s)
+    {
+        s ??= "";
+        if (!MpGroupActive || (!_mpFrEditing && s == _mpFrBoxText)) return;   // locked, or the echo of our own seed
+        _mpFrEditing = true;
+        _mpFrEdit = s;
+    }
+
+    private void MpFrameBoxSubmit(string? s)
+    {
+        if (!_mpFrEditing) return;   // blur / Enter with nothing typed
+        _mpFrEditing = false;
+        _mpFrBoxKey = int.MinValue;  // re-seed the live value next poll
+        if (int.TryParse((s ?? _mpFrEdit).Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out int frame))
+            MpFrameJump(frame);
+    }
+
+    // Freeze everyone exactly on absolute frame `frame` (clamped to the part on stage).
+    private void MpFrameJump(int frame)
+    {
+        if (!MpGroupActive) return;
+        int rel = Math.Clamp(frame - _mpGroupStart, 0, _mpGroupEnd - _mpGroupStart);
+        MpFreezeAt(rel / (float)_mpGroupFps);
+        MpStageLog($"frame box: frozen on frame {_mpGroupStart + rel} ({_mpGroupFps} fps)");
+    }
+
+    // ‹ / ›: playing → freeze at the current frame first; then one frame back / forward (held at the part's ends).
+    private void MpFrameStep(int dir)
+    {
+        if (!MpGroupActive) return;
+        if (_mpState != MpState.Frozen) MpFreeze();
+        int cur = (int)MathF.Round(_mpFrozenT * _mpGroupFps);
+        int next = Math.Clamp(cur + dir, 0, _mpGroupEnd - _mpGroupStart);
+        if (next != cur) MpFreezeAt(next / (float)_mpGroupFps);
+    }
+
+    private string MpFrameFpsText() => MpBoxFps == 60 ? "f · 60 fps" : "f · 30 fps";
+
+    // ── layout ────────────────────────────────────────────────────────────────────────────────────────────────────
+    private HudElement MpFrameRow()
+    {
+        const float tw = MpFrToggleW - MpPillInset;   // 96 px label box: "Freeze here" bold 13 ≈ 82 px (house: label + 24)
+        return new RowElement(new HudElement[]
+        {
+            MpFrameStepBtn(0, "‹", -1),
+            new CellElement(new InputElement(MpFrameBoxGet, MpFrameBoxSubmit, MpFrBoxW, MpFrameBoxChange)
+                { SingleLine = true, Locked = () => !MpGroupActive }, Width: MpFrBoxW),
+            MpFrameStepBtn(1, "›", +1),
+            new TextElement(MpFrameFpsText, Color: () => MutedColor(), NoWrap: true),
+            new SpacerElement(0f),   // flexible: pushes the toggle pill to the right edge
+            MpPillCell(new ConditionalElement(() => _mpState == MpState.Frozen,
+                PrimaryButton(() => "Resume", MpResume, tw),
+                PillOrRecessed(() => MpGroupActive, NeutralButton(() => "Freeze here", MpFreeze, tw),
+                    () => "Freeze here", PanelColor, tw)), MpFrToggleW),
+        }, Gap: MpRowGap);
+    }
+
+    // House round icon button (28×28, r13) or its recessed twin while no group is on stage.
+    private HudElement MpFrameStepBtn(int k, string glyph, int dir) => new CellElement(new ConditionalElement(
+        () => MpGroupActive,
+        new BubbleElement(new SelectableElement(MpFrameGlyphRow(glyph, () => NeutralText()),
+            OnClick: () => MpFrameStep(dir))
+        {
+            Bare = true,   // the hover is the round fill, no square wash
+            OnHover = over => _mpFrStepHover[k] = over,
+        })
+        {
+            FillColorFn = () => _mpFrStepHover[k] ? Over(TextColor() with { A = 0.08f }, NeutralFill()) : NeutralFill(),
+            CornerRadius = RoundRadius(MpFrStepW), PaddingX = 0f, PaddingY = 0f, MaxWidth = MpFrStepW,
+        },
+        new BubbleElement(MpFrameGlyphRow(glyph, () => RecessedLabel(PanelColor())))
+        {
+            FillColorFn = () => RecessShade, CornerRadius = RoundRadius(MpFrStepW), PaddingX = 0f, PaddingY = 0f,
+            MaxWidth = MpFrStepW,
+        }), Width: MpFrStepW);
+
+    private static HudElement MpFrameGlyphRow(string glyph, Func<ColorRgba> color) => new RowElement(new HudElement[]
+    {
+        new SpacerElement(0f, MpFrStepW),   // height strut: the bubble is exactly 28 high
+        new TextElement(() => glyph, Color: () => color(), Width: MpFrStepW, Align: TextAlign.Center, NoWrap: true),   // plain 14 px: bold glyphs are untrusted (KB §6)
+    }, Gap: 0.01f, Justify: RowJustify.Center);
+}

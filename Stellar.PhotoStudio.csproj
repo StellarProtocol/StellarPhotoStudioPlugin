@@ -11,6 +11,8 @@
     <AssemblyName>Stellar.PhotoStudio</AssemblyName>
     <Version>2.0.0</Version>
     <Deterministic>true</Deterministic>
+    <!-- Motion Studio reads ECS chunks / native blobs through raw pointers (MotionStudio/MotionStudio.EcsRaw.cs, MotionStudio/Engine/). -->
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
   </PropertyGroup>
   <ItemGroup>
@@ -36,6 +38,9 @@
     <EmbeddedResource Include="Resources/icons/**/*.png">
       <LogicalName>Stellar.PhotoStudio.icons.$([System.String]::Copy('%(RecursiveDir)').Replace('\','.').Replace('/','.'))%(Filename)%(Extension)</LogicalName>
     </EmbeddedResource>
+    <!-- Motion Studio window glyphs, pre-drawn per size (Resources/motion/<name>-<size>.png, tools/icons/gen-motion-icon.py),
+         embedded as "Stellar.PhotoStudio.motion.<file>" (MotionStudio.Style.cs CachedPng). -->
+    <EmbeddedResource Include="Resources/motion/*.png" LogicalName="Stellar.PhotoStudio.motion.%(Filename)%(Extension)" />
     <!-- Motion Studio: the VMD converter's reference skeleton + bone mapping (MotionStudio/Vmd/Data). -->
     <EmbeddedResource Include="MotionStudio/Vmd/Data/mmd_ref_skeleton.json" LogicalName="Stellar.PhotoStudio.Vmd.mmd_ref_skeleton.json" />
     <EmbeddedResource Include="MotionStudio/Vmd/Data/mapping_default.json" LogicalName="Stellar.PhotoStudio.Vmd.mapping_default.json" />
