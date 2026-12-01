@@ -6,7 +6,7 @@ using Stellar.Abstractions.Services;
 namespace Stellar.PhotoStudio;
 
 // Motion Studio — SONG panel (prototype §1 / §2 / §5d / §8). A song = one folder in the motions folder; files lying
-// directly in it = "Loose files" (always last, under its own group header).
+// directly in it = "Loose files" (always the last row).
 //   row 1  song ComboBox (fills) · "Use this song" (Primary, 118) · round "?" (help popover, text §5e)
 //   row 2  kind tags: "N dances" · "N face / lip" · "camera" · "music" — or green "saved setup · N dancers" (§8c) in place of
 //          the dances / face tags; muted "reading files…" while the scan runs. Empty folder (§5d): muted "Press Open folder
@@ -22,7 +22,7 @@ internal sealed partial class MotionStudio
     private const int MsHelpSongId = 1;   // help popover id (MotionStudio.FixesTip.cs)
     private static readonly ColorRgba MsTagPink = Rgb(0xe7a0d8), MsTagBlue = Rgb(0x9cc8ff);
 
-    private readonly List<MsSong?> _msSongRowSongs = new();   // per song-combo row (null = the group header)
+    private readonly List<MsSong?> _msSongRowSongs = new();   // per song-combo row
     private readonly List<ComboRow> _msSongRows = new();
     private int _msSongRowsGen = int.MinValue;
     private readonly MsCap _msSongCap = new();
@@ -41,16 +41,8 @@ internal sealed partial class MotionStudio
             if (s.IsLoose) { loose = s; continue; }
             MsAddSongRow(s, MsEsc(s.Name), s.Name);
         }
-        if (loose != null)
-        {
-            if (_msSongRows.Count > 0)
-            {
-                _msSongRows.Add(new ComboRow(MsMutedHex() + "<b>" + L("ms.song.looseGroup").ToUpperInvariant() + "</b></color>")
-                    { SearchKey = MsNeverMatches });
-                _msSongRowSongs.Add(null);
-            }
-            MsAddSongRow(loose, L("ms.song.looseRow"), L("ms.song.loose") + " " + L("ms.song.looseRow"));
-        }
+        // Loose files: a plain last row (no group header since 2026-12-01).
+        if (loose != null) MsAddSongRow(loose, L("ms.song.looseRow"), L("ms.song.loose") + " " + L("ms.song.looseRow"));
         return _msSongRows;
     }
 
@@ -77,7 +69,7 @@ internal sealed partial class MotionStudio
 
     private void MsSongPick(int i)
     {
-        if (i < 0 || i >= _msSongRowSongs.Count || _msSongRowSongs[i] is not { } s) return;   // header row: nothing
+        if (i < 0 || i >= _msSongRowSongs.Count || _msSongRowSongs[i] is not { } s) return;
         MsSelectSong(s);
     }
 

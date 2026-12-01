@@ -9,7 +9,7 @@ namespace Stellar.PhotoStudio;
 //
 //   layer line k (0..2)   muted "+" · ComboBox "Face / lip" (k = 0) / "Extra" (k ≥ 1) · ＋ (line 0 only, while < 3 lines
 //                         and no empty line waits) · ✕ (removes THAT layer). Rows: "From the dance file" (= no layer)
-//                         first, then face / lip files, then any .vmd — this song first, then OTHER SONGS.
+//                         first, then the selected song's face / lip files, then its other .vmd (no other songs).
 //                         An empty line (after "+ Add a file" / ＋) shows the placeholder "from the dance file" until a
 //                         pick: a file adds the layer, "From the dance file" just closes the line again.
 //   "+ Add a file"        muted, clickable, when the dancer has no layer line and no T-pose hint (§6c: the hint takes its

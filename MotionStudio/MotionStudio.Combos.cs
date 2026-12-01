@@ -13,9 +13,10 @@ namespace Stellar.PhotoStudio;
 // Row lists ("snapshots") are SHARED per picker kind (every dancer card's Dance combo reads the same rows) and rebuilt only
 // when _msListGen (any listing / scan / kind / theme / language change, MotionStudio.List.cs) or the selected song moved —
 // and only when a list OPENS (ComboBoxElement reads Rows / Selected at open; OnPick indexes the snapshot it read).
-// Order = the selected song's files first, then a group header + every other song's files ("this song first, then
-// OTHER SONGS"). The header is a row too — ComboBoxElement (SDK 2.37) has no non-pickable group header, so it is a muted
-// bold UPPERCASE label whose SearchKey can never match typed text (it hides as soon as you type) and whose pick is ignored.
+// Order = the `first` rows (Stand still / From the dance file / None), then ONLY the selected song's files ("Loose files"
+// = the files lying directly in the motions folder) — no other songs, no group headers (user decision 2026-12-01: a
+// picker shows the song you're working on). A dancer / layer / music / camera whose file belongs to ANOTHER song (song
+// changed after the pick, a saved setup) keeps it: the closed caption still names it, Selected is just -1 (not listed).
 // Row text: the file name (escaped: <noparse> when it holds a '<'), muted RightText = its length or its kind, a green
 // ComboRow.Dot marks a song with a saved setup (a drawn circle — never a glyph, KB).
 //
@@ -27,7 +28,6 @@ internal sealed partial class MotionStudio
     {
         public readonly List<ComboRow> Rows = new();
         public readonly List<MpFile?> Files = new();   // per row: the file; null = the none / default / stand-still row
-        public readonly List<bool> Header = new();     // per row: a group header (pick ignored)
         public int Gen = int.MinValue;
         public MsSong? Song;
     }
@@ -35,7 +35,6 @@ internal sealed partial class MotionStudio
     private sealed class MsCap { public object? For; public int Gen = int.MinValue; public string Text = ""; }
 
     private readonly MsCombo _msDanceRows = new(), _msLayerRows = new(), _msMusicRows = new(), _msCamRows = new();
-    private const string MsNeverMatches = "\u0001";   // a group header's SearchKey: nobody types U+0001
 
     private static string MsEsc(string s) => s.IndexOf('<') >= 0 ? "<noparse>" + s + "</noparse>" : s;
 
@@ -45,51 +44,39 @@ internal sealed partial class MotionStudio
     {
         c.Rows.Add(new ComboRow(label) { RightText = right, SearchKey = search });
         c.Files.Add(f);
-        c.Header.Add(false);
     }
 
-    private void MsComboHeader(MsCombo c, string key)
-    {
-        c.Rows.Add(new ComboRow(MsMutedHex() + "<b>" + L(key).ToUpperInvariant() + "</b></color>") { SearchKey = MsNeverMatches });
-        c.Files.Add(null);
-        c.Header.Add(true);
-    }
-
-    // Rebuild `c` when stale: `first` rows, then the selected song's files passing `take`, then OTHER SONGS.
+    // Rebuild `c` when stale: `first` rows, then the selected song's files passing `take` (no song = `first` rows only;
+    // that only happens with no songs at all, so there are no files either).
     private MsCombo MsComboRows(MsCombo c, Action<MsCombo>? first, Func<MpFile, bool> take, Func<MpFile, string?> right,
         bool kindOrder = false)
     {
         if (c.Gen == _msListGen && ReferenceEquals(c.Song, _msSong)) return c;
         c.Gen = _msListGen; c.Song = _msSong;
-        c.Rows.Clear(); c.Files.Clear(); c.Header.Clear();
+        c.Rows.Clear(); c.Files.Clear();
         first?.Invoke(c);
-        // kindOrder (layer picker): face / lip files before dance files inside each group.
-        bool header = false;
-        for (int pass = 0; pass < 2; pass++)
-        {
-            bool mine = pass == 0;   // no song selected: every file is "other", without a header
-            for (int k = 0; k < (kindOrder ? 2 : 1); k++)
-                foreach (var f in _msAll)
-                {
-                    if ((f.Song == _msSong) != mine || !take(f)) continue;
-                    if (kindOrder && (f.Kind == VmdKind.FaceLip) != (k == 0)) continue;
-                    if (!mine && !header && _msSong != null && c.Rows.Count > 0) { MsComboHeader(c, "ms.combo.otherSongs"); header = true; }
-                    MsComboAdd(c, MsEsc(f.Name), f, right(f), f.Name);
-                }
-        }
+        if (_msSong == null) return c;
+        // kindOrder (layer picker): face / lip files before dance files.
+        for (int k = 0; k < (kindOrder ? 2 : 1); k++)
+            foreach (var f in _msAll)
+            {
+                if (f.Song != _msSong || !take(f)) continue;
+                if (kindOrder && (f.Kind == VmdKind.FaceLip) != (k == 0)) continue;
+                MsComboAdd(c, MsEsc(f.Name), f, right(f), f.Name);
+            }
         return c;
     }
 
     private static int MsComboIndexOf(MsCombo c, MpFile? f)
     {
-        for (int i = 0; i < c.Files.Count; i++) if (!c.Header[i] && ReferenceEquals(c.Files[i], f)) return i;
+        for (int i = 0; i < c.Files.Count; i++) if (ReferenceEquals(c.Files[i], f)) return i;
         return -1;
     }
 
     private static bool MsComboPick(MsCombo c, int i, out MpFile? f)
     {
         f = null;
-        if (i < 0 || i >= c.Files.Count || c.Header[i]) return false;
+        if (i < 0 || i >= c.Files.Count) return false;
         f = c.Files[i];
         return true;
     }
@@ -102,7 +89,7 @@ internal sealed partial class MotionStudio
         c => MsComboAdd(c, L("ms.standStill"), null),
         MsIsDanceChoice, f => f.LenText.Length > 0 ? f.LenText : null);
 
-    // Layers: "From the dance file" (= no layer) first, then face / lip files, then any .vmd (dances) — this song first.
+    // Layers: "From the dance file" (= no layer) first, then the song's face / lip files, then its other .vmd (dances).
     private MsCombo MsLayerCombo() => MsComboRows(_msLayerRows,
         c => MsComboAdd(c, L("ms.layer.fromDance"), null, L("ms.layer.default")),
         f => !f.IsMusic && f.Kind is VmdKind.FaceLip or VmdKind.Dance && _mpFiles.Contains(f),
@@ -136,7 +123,7 @@ internal sealed partial class MotionStudio
             CaptionIsPlaceholder = placeholder, MaxVisibleRows = maxRows,
         };
 
-    // MUSIC: "None" + every .wav / .mp3 (this song first). Picks map back to the music list by path (MotionStudio.Music.cs).
+    // MUSIC: "None" + the song's .wav / .mp3. Picks map back to the music list by path (MotionStudio.Music.cs).
     private readonly MsCap _msMusicCap = new();
 
     private HudElement MsMusicPicker(float width) => MsPicker(
@@ -150,7 +137,7 @@ internal sealed partial class MotionStudio
             if (mi >= 0) MpMusicPick(mi);
         }, width);
 
-    // CAMERA: every camera file (this song first). The pick loads the track (MotionStudio.CameraPanel.cs).
+    // CAMERA: the song's camera files. The pick loads the track (MotionStudio.CameraPanel.cs).
     private readonly MsCap _msCamCap = new();
 
     private HudElement MsCamPicker(float width) => MsPicker(
