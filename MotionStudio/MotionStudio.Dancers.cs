@@ -6,8 +6,7 @@ using Stellar.Abstractions.Services;
 namespace Stellar.PhotoStudio;
 
 // Motion Studio — DANCERS panel (prototype §1 / §4 / §5c / §6): caption "DANCERS" + accent "N / 20" + hint, then ONE card
-// per dancer in a scrolling list, then the pills [Add copy here · Add player… (Primary) · Add monster…] and, on a second
-// row (the longer locales can't fit all four in 450 px), [flex · Remove all].
+// per dancer in a scrolling list, then ONE row of pills [+ Copy · + Player (Primary) · + Monster · Clear].
 //
 // Card = a Tile bubble: line 1 = label (62) · "Dance" ComboBox (fills) · pin (You: the HIDE ME eye) · ✕ (You: blank; while
 // the group loads: that dancer's progress "ready" / "NN%" / "waiting"); then the card's lower lines (.DancerLines.cs):
@@ -34,23 +33,25 @@ internal sealed partial class MotionStudio
     private const float MsCardMinH = 2f * MsLineH + MsLineGap + 2f * MsCardPadY;          // 66: dance + one more line
     private const float MsCardPitch = MsCardMinH + MsCardGap;                              // 68
     // Balances the two columns (MotionStudio.Window.cs): the right column ≈ 826 px (PLAY 218 · MUSIC 138 · CAMERA 274 ·
-    // MORE 172 + 3 × 8), the left = SONG 138 + 8 + DANCERS (110 + this; two pill rows). Tune here if the in-game measure
+    // MORE 172 + 3 × 8), the left = SONG 138 + 8 + DANCERS (76 + this; one pill row). Tune here if the in-game measure
     // differs. 2026-12-02: 532 → 570 — PLAY gained its always-reserved "may look choppy" row (32 + the 6 px panel gap,
-    // MotionStudio.RateWarn.cs); the right column has no spare row to give, so the window is 38 px taller.
-    private const float MsDancerListH = 570f;
-    private const int   MsDancerPool = 12;                                                 // 570 / 68 ≈ 8.4 visible + 3.6
+    // MotionStudio.RateWarn.cs), the window grew 38 px. 570 → 604 — the footer pills went back to ONE row: the freed
+    // 28 px row + its 6 px panel gap went to the list, so the window keeps its accepted height.
+    private const float MsDancerListH = 604f;
+    private const int   MsDancerPool = 12;                                                 // 604 / 68 ≈ 8.9 visible + 3.1
     private const float MsCardW = MsLeftInner - MpScrollLane;                              // 441
     private const float MsLabelW = 62f, MsIconW = 28f, MsCardRowGap = 6f, MsProgW = 54f;
     // Line-1 Dance combo = card inner − label − pin / eye − the ✕ slot − 3 gaps. A combo's Width is also its MINIMUM and
     // its caption box (Width − 24, fw Dropdown.Pill.cs), so it takes the ✕ slot at its widest (the loading progress
     // text, 54) — 267; outside loading the cell still stretches the pill to 293, the caption stays 243 wide, centred.
     private const float MsDanceComboW = MsCardW - 2f * MsCardPadX - MsLabelW - MsIconW - MsProgW - 3f * MsCardRowGap;
-    // Pills (house R10: each label box fits the longest locale at bold 13 ≈ 7.5 px per Latin char / 13 per CJK, + slack;
-    // never ellipsized in practice). All four in one row need ≈ 560 px against 450, so they take TWO rows: the three
-    // Add pills share row 1 equally (146; label box 122 ≥ "Salinan di sini" / "Tambah monster…" ≈ 113), Remove all sits
-    // alone at the right of row 2 (124; label box 100 ≥ "Alisin lahat" ≈ 90).
+    // Footer pills, ONE row (short labels, user-approved 2026-12-02): [+ Copy] [+ Player] (Primary) [+ Monster] [Clear].
+    // Each cell fits its longest locale (house R10: bold 13 ≈ 7.5 px per Latin char / 13 per CJK, + slack); label box =
+    // cell − 24 (MpPillInset): + Copy 80 ≥ "+ Salinan" ≈ 68 · + Player 86 ≥ "+プレイヤー" ≈ 73 · + Monster 96 ≥
+    // "+モンスター" ≈ 86 · Clear 74 ≥ "Burahin" ≈ 53. 104 + 110 + 120 + 98 + 3 × 6 = 450 = the left column inside.
+    // Plain ASCII "+" in every locale: the fullwidth "＋" isn't trusted in a bold pill label.
     private const float MsFootGap = 6f;
-    private const float MsAddPillW = (MsLeftInner - 2f * MsFootGap) / 3f, MsRemoveAllW = 124f;
+    private const float MsCopyPillW = 104f, MsPlayerPillW = 110f, MsMonsterPillW = 120f, MsClearPillW = 98f;
     private const int   MsHelpTposeId0 = 6;   // T-pose "?" help ids: 6 .. 6 + MsDancerPool − 1 (one per pool slot)
 
     private int _mpStageFirst;      // first data row the pool shows (VirtualList OnWindow); data row 0 = You
@@ -115,14 +116,10 @@ internal sealed partial class MotionStudio
             },
             new RowElement(new HudElement[]
             {
-                MsPill(() => MpCanAddCopy, false, "ms.dancers.addCopy", MpAddCopy, MsAddPillW),
-                MsPill(() => MpStageUsed < MpMaxCopies, true, "ms.dancers.addPlayer", OpenClonePlayer, MsAddPillW),
-                MsPill(() => MpStageUsed < MpMaxCopies, false, "ms.dancers.addMonster", OpenAddMonster, MsAddPillW),
-            }, Gap: MsFootGap),
-            new RowElement(new HudElement[]
-            {
-                new SpacerElement(0f),   // flexible: Remove all sits at the right edge
-                MsPill(() => MpCanRemoveCopies, false, "ms.dancers.removeAll", MpRemoveAllCopies, MsRemoveAllW),
+                MsPill(() => MpCanAddCopy, false, "ms.dancers.plusCopy", MpAddCopy, MsCopyPillW),
+                MsPill(() => MpStageUsed < MpMaxCopies, true, "ms.dancers.plusPlayer", OpenClonePlayer, MsPlayerPillW),
+                MsPill(() => MpStageUsed < MpMaxCopies, false, "ms.dancers.plusMonster", OpenAddMonster, MsMonsterPillW),
+                MsPill(() => MpCanRemoveCopies, false, "ms.dancers.clear", MpRemoveAllCopies, MsClearPillW),
             }, Gap: MsFootGap));
     }
 
