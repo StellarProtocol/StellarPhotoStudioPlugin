@@ -16,13 +16,14 @@ namespace Stellar.PhotoStudio;
 // click-to-open tooltip) → the anchored rect is re-applied on the next few frames via a short Update subscription that
 // ends itself (no standing per-frame work).
 // ONE popover shared by several "?" (help ids: 0 = ARM ANGLE here, 1 = SONG "Use this song" (.SongPanel.cs), 4 = Add
-// monster Beasts, 6.. = the T-pose "?" of each dancer-card pool slot (.DancerLines.cs); 2, 3, 5 are free): the open "?" id
+// monster Beasts, 6.. = the T-pose "?" of each dancer-card pool slot (.DancerLines.cs), then one per Motion fixes MOUTH
+// pool slot (MsMouthHelpId0.., .MouthPanel.cs); 2, 3, 5 are free): the open "?" id
 // + its title / subtitle / body KEYS are fields the content reads.
 // Re-click on the same "?" closes; a click on another "?" swaps the content and re-anchors in place.
 internal sealed partial class MotionStudio
 {
     private const float MpfTipW = 360f, MpfTipIcon = 32f;
-    private const int   MpfHelpIds = MsHelpTposeId0 + MsDancerPool;   // see the id list above
+    private const int   MpfHelpIds = MsMouthHelpId0 + MsMouthPool;   // see the id list above
     // Catalog KEYS (resolved at draw time, so an open popover follows a language switch).
     private const string MpfTipTitle = "ms.fix.angle.label", MpfTipSub = "ms.fix.angle.helpSub", MpfTipBody = "ms.fix.angle.help";
 

@@ -9,12 +9,14 @@ namespace Stellar.PhotoStudio.Songs;
 // song.json — one per song folder (Loose files: motions\song.json). Schema v1:
 // {
 //   "version": 1,
-//   "files":  [ { "name": "lip/Motion lip.vmd", "size": 410946, "sha1": "…", "kind": "facelip", "tpose": true, "fps": 60 } ],
+//   "files":  [ { "name": "lip/Motion lip.vmd", "size": 410946, "sha1": "…", "kind": "facelip", "tpose": true, "fps": 60,
+//                 "mouthOpen": 200, "mouthShift": 4 } ],                 % / 30 fps frames (Motion fixes MOUTH)
 //   "music":  { "offset": 0.25 },                                     seconds
 //   "camera": { "offset": -0.1, "height": 0, "distance": 0, "side": 0, "zoom": 1.0 },   s, m, m, m, factor (1 = file fov)
 //   "setup":  { "dancers": [ { "dance": FileRef, "layers": [ FileRef, … ] }, … ],   by position: You, Copy 1, …
 //               "camera": { "file": FileRef, "on": true }, "music": { "file": FileRef, "on": true } }
-// }   FileRef = { "name", "size", "sha1" }; "kind" / "tpose" / "fps" are omitted when default (auto / off / name rule).
+// }   FileRef = { "name", "size", "sha1" }; "kind" / "tpose" / "fps" / "mouthOpen" / "mouthShift" are omitted when default
+//     (auto / off / name rule / 100 % / 0) — still version 1: older files simply lack them.
 // Per-file fixes + music / camera offsets + camera tune are written AT ONCE on change (debounced, SongStore); "setup"
 // only by Save setup. A file is matched by NAME first (case-insensitive), else by size + content fingerprint — so a
 // renamed file keeps its fixes and its place in the setup (the entry takes the new name on the next write).
@@ -128,8 +130,10 @@ internal sealed class SongFileEntry
     [JsonPropertyName("kind")] public string? Kind { get; set; }      // "dance" | "facelip" | "camera" | "music"; null = by content
     [JsonPropertyName("tpose")] public bool? Tpose { get; set; }      // Motion fixes T-pose fix on (null = off)
     [JsonPropertyName("fps")] public int? Fps { get; set; }           // 30 / 60 override (null = name rule: "60fps" in the name)
+    [JsonPropertyName("mouthOpen")] public int? MouthOpen { get; set; }   // MOUTH "Open wider" % (null = 100, as the file says)
+    [JsonPropertyName("mouthShift")] public int? MouthShift { get; set; } // MOUTH "Timing" frames, + = later (null = 0)
 
-    [JsonIgnore] public bool IsDefault => Kind == null && Tpose != true && Fps == null;
+    [JsonIgnore] public bool IsDefault => Kind == null && Tpose != true && Fps == null && MouthOpen == null && MouthShift == null;
 }
 
 internal sealed class SongMusic

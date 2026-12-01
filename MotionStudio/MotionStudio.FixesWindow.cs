@@ -16,6 +16,7 @@ namespace Stellar.PhotoStudio;
 //                  Face / lip / Camera / "Auto: <what the content says>" = back to automatic) · T-pose 64×24 chip (dance
 //                  files only — blank for face / lip and camera) · 60 FPS 64×24 chip. A row flashes green ~1 s when its
 //                  T-pose fix is re-applied (the conversion finished).
+//   MOUTH          face / lip files: Open wider % + Timing frames per file (MotionStudio.MouthPanel.cs).
 //   ARM ANGLE      "for every T-pose file": [Tilt arms down | round-knob slider 0–90° | "40°" | round "?"].
 // Every setting is written into that song's song.json at once (MotionStudio.SongStore.cs). State + re-conversion:
 // MotionStudio.Fixes.cs; Kind: MsSetKind (MotionStudio.Songs.cs).
@@ -82,7 +83,8 @@ internal sealed partial class MotionStudio
     {
         try { _mpfCenterer?.Stop(); } catch { }
         _mpfWindow?.SetVisible(false);
-        MpfCloseTipOf(0, 0);   // the help popover, if it shows ARM ANGLE
+        MpfCloseTipOf(0, 0);   // the help popover, if it shows ARM ANGLE …
+        MpfCloseTipOf(MsMouthHelpId0, MsMouthHelpId0 + MsMouthPool - 1);   // … or a MOUTH row
     }
 
     // 10 Hz while shown (and on open): the song's file list + the header line, each rebuilt only when it changed.
@@ -91,6 +93,7 @@ internal sealed partial class MotionStudio
         if (_mpfSong != null && !_msSongs.Contains(_mpfSong))   // re-listed: the same folder again (a new MsSong object)
             _mpfSong = _msSongs.Find(s => s.Folder.Dir.Equals(_mpfSong.Folder.Dir, StringComparison.OrdinalIgnoreCase)) ?? _msSong;
         MpfListSync();
+        MsMouthListSync();   // MOUTH rows (MotionStudio.MouthPanel.cs)
         int n = 0, m = 0;
         foreach (var f in _mpfList)
         {
@@ -146,6 +149,7 @@ internal sealed partial class MotionStudio
                 MsPicker(MsSongComboRows, MpfSongCaption, MpfSongSelected, MpfSongPick, MpfInnerW, maxRows: 10),
                 MsEmptyPicker("ms.song.none", MpfInnerW)),
             MpfColumnLabels(), MpfListBody()),
+        MsMouthPanel(),   // MotionStudio.MouthPanel.cs
         SectionPanel(() => L("ms.fix.angle"), () => L("ms.fix.angleHint"),
             new RowElement(new HudElement[]
             {

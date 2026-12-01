@@ -46,6 +46,8 @@ internal sealed partial class MotionStudio
         public VmdPeekInfo? Info;       // scan result (.vmd; null until scanned)
         public string Sha1 = "";        // content fingerprint ("" until scanned)
         public double ArmDeg = double.NaN;   // T-pose hint measure (Vmd/TposeRule.cs; dances only)
+        public int MouthPct = 100;      // Motion fixes MOUTH "Open wider" 100..300 % (song.json "mouthOpen"; .MouthPanel.cs)
+        public int MouthShift;          // MOUTH "Timing" −15..+15 frames at 30 fps, + = later (song.json "mouthShift")
         public bool Scanned;
 
         public VmdKind Kind => KindOverride ?? Auto;

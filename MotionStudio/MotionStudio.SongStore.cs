@@ -75,6 +75,8 @@ internal sealed partial class MotionStudio
         var r = MpfRowFor(f);
         r.On = e?.Tpose == true;
         r.FpsOverride = e?.Fps is 30 or 60 ? e.Fps.Value : 0;
+        f.MouthPct = MsMouthPctClamp(e?.MouthOpen ?? MouthCurve.MinPercent);   // MotionStudio.MouthPanel.cs
+        f.MouthShift = Math.Clamp(e?.MouthShift ?? 0, -MsMouthShiftMax, MsMouthShiftMax);
     }
 
     // Scan landed (fingerprint known): fill the entry's fingerprint, or find a renamed file's entry by content.
@@ -101,6 +103,8 @@ internal sealed partial class MotionStudio
         e.Tpose = r?.On == true ? true : null;
         e.Fps = r != null && r.FpsOverride != 0 ? r.FpsOverride : null;
         e.Kind = KindName(f.KindOverride);
+        e.MouthOpen = f.MouthPct != MouthCurve.MinPercent ? f.MouthPct : null;
+        e.MouthShift = f.MouthShift != 0 ? f.MouthShift : null;
         s.Doc.Prune();
         MsSongDirty(s);
     }

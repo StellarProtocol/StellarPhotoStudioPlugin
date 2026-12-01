@@ -199,7 +199,10 @@ internal sealed partial class MotionStudio
         _mpFaceDancers++;
         if (!ReferenceEquals(f.Track, tr)) MpFaceSetTrack(f, tr);   // a new part's track (cold: once per part change)
         if (_mpFaceLoadsPending > 0 || !f.PreDone) MpFacePreloadPoll(MpNow);   // ≤ 10 Hz inside; idle = two reads
-        tr.Sample(MpFaceFrame(mc, absSec + _mpFaceLead), _mpFaceCh);   // lead: vowels form ahead of the beat
+        var mouth = MsMouthSource(d);   // Motion fixes MOUTH: the file whose mouth keys this dancer shows (.MouthPanel.cs)
+        int mouthPct = mouth?.MouthPct ?? MouthCurve.MinPercent;
+        float mouthLag = (mouth?.MouthShift ?? 0) / 30f;   // + = later: sample earlier in the motion
+        tr.Sample(MpFaceFrame(mc, absSec + _mpFaceLead - mouthLag), _mpFaceCh);   // lead: vowels form ahead of the beat
         float now = MpNow;
         var w = _mpFaceW;
         Array.Clear(w);
@@ -208,6 +211,8 @@ internal sealed partial class MotionStudio
             float v = _mpFaceCh[ch] * scale;
             if (v > w[clip]) w[clip] = v;
         }
+        if (mouthPct != MouthCurve.MinPercent)   // "Open wider": the sung vowels only (expressions / blinks untouched)
+            for (int c = 0; c <= MpFaceVowelLast; c++) w[c] = MouthCurve.Open(w[c], mouthPct);
         // Sung vowel wins the mouth (mapping header): edits w before the per-layer send, so single + multi both get it.
         float vMax = 0f;
         for (int c = 0; c <= MpFaceVowelLast; c++) if (w[c] > vMax) vMax = w[c];
