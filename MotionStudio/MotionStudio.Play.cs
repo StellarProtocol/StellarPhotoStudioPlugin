@@ -69,8 +69,19 @@ internal sealed partial class MotionStudio
         return n;
     }
 
-    private void MpFail(string msg) { _mpErr = msg; MpStatusDirty(); }
-    private void MpFailBadFile(MpFile f) => MpFail($"Couldn't read {f.Name} · it isn't a motion file");
+    // Red header line until the next action. Stored as key + argument so a language switch re-words it (MsRelocalizeErr).
+    private string _mpErrKey = "", _mpErrArg = "";
+
+    private void MpFail(string key, string arg = "")
+    {
+        _mpErrKey = key; _mpErrArg = arg;
+        _mpErr = arg.Length > 0 ? LF(key, arg) : L(key);
+        MpStatusDirty();
+    }
+
+    private void MsRelocalizeErr() { if (_mpErr.Length > 0 && _mpErrKey.Length > 0) MpFail(_mpErrKey, _mpErrArg); }
+
+    private void MpFailBadFile(MpFile f) => MpFail("ms.err.badFile", f.Name);
 
     // ── Play all ──────────────────────────────────────────────────────────────────────────────────────────────────
     private void MpPlayAll()
@@ -84,7 +95,7 @@ internal sealed partial class MotionStudio
         {
             _services.Log.Warning($"[MotionStudio] play all: {ex}");
             MpCancel();
-            MpFail("Couldn't play it · try again");
+            MpFail("ms.err.play");
         }
     }
 
@@ -117,7 +128,7 @@ internal sealed partial class MotionStudio
         }
         MpCamCaptureAnchor();   // MMD camera stage anchor = where you stand now, facing (MotionStudio.Camera.cs)
         int n = MpOnStage();
-        if (n == 0) { _mpState = MpState.Idle; MpFail("Couldn't reach your character · try again"); return; }
+        if (n == 0) { _mpState = MpState.Idle; MpFail("ms.err.reach"); return; }
         _mpState = MpState.Playing;
         _mpT0 = MpNow;
         _mpFrameTouched = false;

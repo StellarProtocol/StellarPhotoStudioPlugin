@@ -17,13 +17,14 @@ namespace Stellar.PhotoStudio;
 // IFramework.Post; results are cached by path + mtime + size, so a re-open rescans only new or changed files.
 //
 // The current window's lists are views of the whole library (song-major, file order inside a song): _mpFiles = dance +
-// face-lip (+ not yet scanned / unreadable) .vmd, offered in every STAGE row's dropdown and as layers; _mpCamFiles = camera
-// files (CAMERA dropdown); the MUSIC dropdown = music files. A Kind change (scan result or a song.json override) moves a
-// file between them (MpRelist) — the same classification everywhere.
+// face-lip (+ not yet scanned / unreadable) .vmd, offered in the dancer cards' Dance / layer combos; _mpCamFiles = camera
+// files (CAMERA combo); the MUSIC combo = music files. A Kind change (scan result or a song.json override) moves a file
+// between them (MpRelist) — the same classification everywhere.
 //
-// Dropdown options: ONE shared list for all stage rows — "Stand still" + "<name>  <muted length>". The muted length is a
-// rich-text <color> span (the framework's labels render uGUI/TMP rich text; DropdownElement options are plain strings,
-// SDK 2.33), rebuilt only on a listing / scan change or a theme switch (MpThemeCheck) — never per refresh.
+// _mpMotionOptions ("Stand still" + one name per _mpFiles entry) only keeps MpDancer.MotionIdx in step with Motion; the
+// combos build their own rows (MotionStudio.Combos.cs). MpRebuildMotionOptions is the one hook every listing / scan /
+// Kind / 60 FPS / theme / language change runs through, so it also bumps _msListGen — the combos rebuild their cached
+// rows (at open) only when it moved. Never per refresh.
 internal sealed partial class MotionStudio
 {
     private sealed class MpFile
@@ -51,12 +52,12 @@ internal sealed partial class MotionStudio
     }
 
     private const int MpScanning = -2, MpBad = -1, MpCameraFile = -3;   // -3: camera keys, no bone keys (CAMERA section)
-    private const string MpStandStill = "Stand still";
 
     private List<MpFile> _mpFiles = new();
     private List<MpFile> _msAll = new();   // every listed file of every song, song-major
-    private readonly List<string> _mpMotionOptions = new() { MpStandStill };
+    private readonly List<string> _mpMotionOptions = new() { "" };
     private ColorRgba _mpOptMuted;
+    private int _msListGen;   // bumped on every listing / scan / kind / theme / language change (combo row caches)
 
     // <game>\stellar\plugindata\photostudio\motions — Photo Studio's own folder (never the Experiment plugin's), created on
     // first use (refresh / Open folder). The game root comes from the same resolver Plugin.cs uses for the screenshots.
@@ -162,14 +163,13 @@ internal sealed partial class MotionStudio
     private void MpRebuildMotionOptions()
     {
         _mpOptMuted = MutedColor();
-        string hex = "<color=#" + Hex(_mpOptMuted) + ">";
+        _msListGen++;
         _mpMotionOptions.Clear();
-        _mpMotionOptions.Add(MpStandStill);
-        foreach (var f in _mpFiles)
-            _mpMotionOptions.Add(f.LenText.Length == 0 ? f.Name : string.Concat(f.Name, "  ", hex, f.LenText, "</color>"));
+        _mpMotionOptions.Add(L("ms.standStill"));
+        foreach (var f in _mpFiles) _mpMotionOptions.Add(f.Name);
     }
 
-    // Window shown, 10 Hz: a theme switch re-tints the muted length spans (the list is rebuilt only then).
+    // Window shown, 10 Hz: a theme switch re-tints the muted group-header spans of the combo rows (rebuilt only then).
     private void MpThemeCheck() { if (!MutedColor().Equals(_mpOptMuted)) MpRebuildMotionOptions(); }
 
     /// <summary>Open the motions folder (or a song's folder) in Explorer.</summary>

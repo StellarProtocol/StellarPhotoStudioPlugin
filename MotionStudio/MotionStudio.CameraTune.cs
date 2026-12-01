@@ -58,36 +58,14 @@ internal sealed partial class MotionStudio
                       w.Z - f.Z * _mpCamTuneD + r.Z * _mpCamTuneS);
     }
 
-    // ── Camera tune window bindings (MotionStudio.CameraTuneWindow.cs; removed with that window in phase 2b) ────────
-    private float MpCamTuneHGet() => (float)_mpCamTuneH;
-    private void MpCamTuneHSet(float v) => MsSetCameraTune(v, _mpCamTuneD, _mpCamTuneS, _mpCamTuneZ);
-    private float MpCamTuneDGet() => (float)_mpCamTuneD;
-    private void MpCamTuneDSet(float v) => MsSetCameraTune(_mpCamTuneH, v, _mpCamTuneS, _mpCamTuneZ);
-    private float MpCamTuneSGet() => (float)_mpCamTuneS;
-    private void MpCamTuneSSet(float v) => MsSetCameraTune(_mpCamTuneH, _mpCamTuneD, v, _mpCamTuneZ);
-    private float MpCamTuneZGet() => (float)(_mpCamTuneZ * 100.0);
-    private void MpCamTuneZSet(float v) => MsSetCameraTune(_mpCamTuneH, _mpCamTuneD, _mpCamTuneS, Math.Round(v) / 100.0);
-
-    private string MpCamTuneHLabel() => MpMetres(_mpCamTuneHText, _mpCamTuneH);
-    private string MpCamTuneDLabel() => MpMetres(_mpCamTuneDText, _mpCamTuneD);
-    private string MpCamTuneSLabel() => MpMetres(_mpCamTuneSText, _mpCamTuneS);
+    private string MpCamTuneHLabel() => MsSigned(_mpCamTuneHText, _mpCamTuneH, " m");
+    private string MpCamTuneDLabel() => MsSigned(_mpCamTuneDText, _mpCamTuneD, " m");
+    private string MpCamTuneSLabel() => MsSigned(_mpCamTuneSText, _mpCamTuneS, " m");
 
     private string MpCamTuneZLabel()
     {
         int k = (int)Math.Round(_mpCamTuneZ * 100);
         if (_mpCamTuneZText.Key != k) { _mpCamTuneZText.Key = k; _mpCamTuneZText.Text = k.ToString(CultureInfo.InvariantCulture) + " %"; }
         return _mpCamTuneZText.Text;
-    }
-
-    // "+1.25 m" — rebuilt only when the centimetre value changes (ASCII +/- like Offset).
-    private static string MpMetres(MpText t, double m)
-    {
-        int k = (int)Math.Round(m * 100);
-        if (t.Key != k)
-        {
-            t.Key = k;
-            t.Text = (k > 0 ? "+" : k < 0 ? "-" : "") + (Math.Abs(k) / 100.0).ToString("0.00", CultureInfo.InvariantCulture) + " m";
-        }
-        return t.Text;
     }
 }

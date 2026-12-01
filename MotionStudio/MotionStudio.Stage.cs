@@ -58,6 +58,7 @@ internal sealed partial class MotionStudio
         public int SkirtMode = -1;     // skirt weight-mode override: -1 = global, 0 = fixed, 1 = dynamic (same lifetime)
         public int SkirtPivot = -1;    // skirt pivot override: -1 = global, 0 = shared (hip joint), 1 = own root (same lifetime)
         public string RigHash = "";    // the rig its clip was converted on at the last Play all (MotionStudio.Rigs.cs)
+        public bool UiAddLine;         // card: "+ Add a file" was clicked → an empty layer line waits for a pick (.DancerLines.cs)
     }
 
     private readonly MpDancer?[] _mpDancers = new MpDancer?[MpSlots];   // [0] = You (always), [1..20] = copies, packed
@@ -81,8 +82,8 @@ internal sealed partial class MotionStudio
     // Copies on stage + a Clone player / Add monster add in flight (each holds a slot from the click on, .Clone.cs /
     // .Monster.cs; only one runs at a time).
     private int MpStageUsed => _mpCopyCount + (_mpCloneJob != null ? 1 : 0) + (MpMonBusy ? 1 : 0);
-    // Row label: the cloned player's name, else "Copy N" / "You".
-    private string MpRowName(int slot) => MpDancerAt(slot)?.Label ?? MpSlotNames[slot];
+    // Row label: the cloned player's / monster's name, else the localized "Copy N" / "You" (MotionStudio.Text.cs).
+    private string MpRowName(int slot) => MpDancerAt(slot)?.Label ?? MpSlotName(slot);
     private bool MpCanRemoveCopies => (_mpCopyCount > 0 || _mpCloneJob != null || MpMonBusy) && _mpState != MpState.Loading;
 
     private void MpStageLog(string s) => ApLine("[MpStage] " + s);   // out.txt + BepInEx log (cold paths only)
@@ -99,7 +100,7 @@ internal sealed partial class MotionStudio
         object? model;
         try { model = ApClonePhotoModel(); }
         catch (Exception ex) { MpStageLog($"add copy {n}: CloneModelForPhoto threw {ApMsg(ex)}"); model = null; }
-        if (model == null) { MpFail("Couldn't make a copy · try again"); return; }
+        if (model == null) { MpFail("ms.err.copy"); return; }
         var ptr = MpPtrOf(model);
         for (int i = 1; i <= _mpCopyCount; i++)
             if (_mpDancers[i] is { } o && ptr != IntPtr.Zero && o.Ptr == ptr)
@@ -160,7 +161,7 @@ internal sealed partial class MotionStudio
         _mpCloneBlocked = true;
         _mpCloneBlockWhy = why;
         MpStageLog("BLOCK " + why + " — no more copies this session");
-        MpFail("The game won't give another copy · see the log");
+        MpFail("ms.err.noMoreCopies");
     }
 
     // ── readiness (10 Hz tick while a copy loads; reflection only during that window) ────────────────────────────

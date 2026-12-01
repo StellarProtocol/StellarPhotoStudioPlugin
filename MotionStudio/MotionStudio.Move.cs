@@ -26,26 +26,12 @@ internal sealed partial class MotionStudio
     private MpDancer? _mpMoveFlash;
     private float _mpMoveFlashAt = -100f;
     private int _mpMoveFlashSlot;
-    private string _mpMoveNote = "";
 
     private bool MpMoveFlashing(int slot) =>
         _mpMoveFlash != null && MpDancerAt(slot) == _mpMoveFlash && MpNow - _mpMoveFlashAt < MpMoveFlashSec;
 
     private ColorRgba MpStageRowFill(int slot) =>
         MpMoveFlashing(slot) ? Over(StatusOn with { A = 0.22f }, TileColor()) : TileColor();
-
-    // Header status override while the move note shows (MpUpdateStatus asks first). Its own key, so the regular line comes
-    // back by itself when the note expires or an error replaces it.
-    private bool MpMoveStatus()
-    {
-        if (_mpErr.Length > 0 || _mpMoveFlash == null || MpNow - _mpMoveFlashAt >= MpMoveNoteSec) return false;
-        long key = (6L << 40) | (uint)_mpMoveFlashSlot;
-        if (key == _mpStatusKey) return true;
-        _mpStatusKey = key;
-        _mpStatus = _mpMoveNote;
-        _mpStatusTone = 1;
-        return true;
-    }
 
     // Pin click (and `mpmove <slot>`). Works while the group loads too (only ✕ is replaced by the progress text then).
     private void MpMoveCopyHere(int slot)
@@ -56,7 +42,7 @@ internal sealed partial class MotionStudio
         if (!MpPlayerSpot(out var pos, out var rot, out var src))
         {
             MpStageLog($"move {who}: your position isn't readable (not in the world?)");
-            MpFail($"Couldn't move {who} · see the log");
+            MpFail("ms.err.move", who);
             return;
         }
         Vector3? before = MpModelPos(d.Model);
@@ -68,7 +54,7 @@ internal sealed partial class MotionStudio
         catch (Exception ex)
         {
             MpStageLog($"move {who}: SetAttrGoPosition/Rotation failed {ApMsg(ex)}");
-            MpFail($"Couldn't move {who} · see the log");
+            MpFail("ms.err.move", who);
             return;
         }
         d.LastNorm = -1f;   // frozen: the 10 Hz re-pose sends the held pose once more; playing: the drive sends every tick anyway
@@ -81,7 +67,7 @@ internal sealed partial class MotionStudio
         _mpMoveFlash = d;
         _mpMoveFlashAt = MpNow;
         _mpMoveFlashSlot = slot;
-        _mpMoveNote = $"✓ Moved {who} to your spot";
+        MsFlash(MsFlashKind.Moved, who);   // header + footer "Moved <who> to your spot" ~3 s (MotionStudio.Window.cs)
         MpStatusDirty();
     }
 

@@ -15,16 +15,16 @@ namespace Stellar.PhotoStudio;
 // The first-ever open mounts the window and applies its DefaultRect AFTER our SetRect (WindowBuilder-Patterns.md,
 // click-to-open tooltip) → the anchored rect is re-applied on the next few frames via a short Update subscription that
 // ends itself (no standing per-frame work).
-// ONE popover shared by several "?" (help ids: 0 = ARM ANGLE here, 1..3 = the Camera tune rows, 4 = Add monster Beasts,
-// MotionStudio.CameraTuneWindow.cs): the open "?" id + its title / subtitle / body are fields the content reads.
+// ONE popover shared by several "?" (help ids: 0 = ARM ANGLE here, 1 = SONG "Use this song" (.SongPanel.cs), 4 = Add
+// monster Beasts, 6.. = the T-pose "?" of each dancer-card pool slot (.DancerLines.cs); 2, 3, 5 are free): the open "?" id
+// + its title / subtitle / body KEYS are fields the content reads.
 // Re-click on the same "?" closes; a click on another "?" swaps the content and re-anchors in place.
 internal sealed partial class MotionStudio
 {
     private const float MpfTipW = 360f, MpfTipIcon = 32f;
-    private const int   MpfHelpIds = 6;   // 0 ARM ANGLE · 1..3 Camera tune · 4 Add monster Beasts · 5 Camera tune Side
-    private const string MpfTipTitle = "Tilt arms down", MpfTipSub = "ARM ANGLE · HELP";
-    private const string MpfTipBody = "If a motion's arms sink into the body or hang too low, it was made for a T-pose model. " +
-                                      "Turn it on for that motion.";
+    private const int   MpfHelpIds = MsHelpTposeId0 + MsDancerPool;   // see the id list above
+    // Catalog KEYS (resolved at draw time, so an open popover follows a language switch).
+    private const string MpfTipTitle = "ms.fix.angle.label", MpfTipSub = "ms.fix.angle.helpSub", MpfTipBody = "ms.fix.angle.help";
 
     private IWindowControl? _mpfTip;
     private WindowRect _mpfTipRect;
@@ -33,7 +33,7 @@ internal sealed partial class MotionStudio
     private bool _mpfTipSub, _mpfTipCloseHover;
     private readonly bool[] _mpfHelpHover = new bool[MpfHelpIds];
     private int _mpfTipId = -1;               // the "?" whose help is shown (-1 = none)
-    private string _mpfTipTitle = "", _mpfTipSubText = "", _mpfTipBody = "";
+    private string _mpfTipTitle = "", _mpfTipSubText = "", _mpfTipBody = "";   // catalog keys of the open help
 
     private void InitMpfTip()
     {
@@ -41,7 +41,7 @@ internal sealed partial class MotionStudio
         w = _services.Windows.Register(new WindowRegistration(
             Spec: new WindowSpec(
                 Id:          "photostudio.motionstudio.motionfixes.tip",
-                Title:       "Help",
+                Title:       _loc.T("ms.help.title"),
                 DefaultRect: new WindowRect(MathF.Min(2100f, 2540f - MpfTipW), 20f, MpfTipW, 0f),
                 Category:    WindowCategory.Tools,
                 Style:       WindowPanelStyle.GlassMenu)
@@ -54,12 +54,12 @@ internal sealed partial class MotionStudio
 
     private bool MpfTipOpen => _mpfTip?.IsShown == true;
 
-    private void MpfToggleTip(int id, string title, string sub, string body, WindowRect r)
+    private void MpfToggleTip(int id, string titleKey, string subKey, string bodyKey, WindowRect r)
     {
         if (_mpfTip == null) return;
         bool open = MpfTipOpen;
         if (open && _mpfTipId == id) { MpfCloseTip(); return; }
-        _mpfTipId = id; _mpfTipTitle = title; _mpfTipSubText = sub; _mpfTipBody = body;
+        _mpfTipId = id; _mpfTipTitle = titleKey; _mpfTipSubText = subKey; _mpfTipBody = bodyKey;
         var fw = _services.Framework;
         float k = fw.ScreenWidth > 0 && fw.CanvasWidth > 1f ? fw.CanvasWidth / fw.ScreenWidth : 1f;   // screen px → canvas
         r = new WindowRect(r.X * k, r.Y * k, r.Width * k, r.Height * k);
@@ -110,7 +110,8 @@ internal sealed partial class MotionStudio
     // ── the round "?" (last child of its row so it sits at the right edge) ────────────────────────────────────────
     private HudElement MpfHelpButton() => MpfHelpButton(0, MpfTipTitle, MpfTipSub, MpfTipBody);
 
-    private HudElement MpfHelpButton(int id, string title, string sub, string body) => new BubbleElement(new SelectableElement(new RowElement(new HudElement[]
+    // Keys, not text: the popover resolves them while it draws.
+    private HudElement MpfHelpButton(int id, string titleKey, string subKey, string bodyKey) => new BubbleElement(new SelectableElement(new RowElement(new HudElement[]
         {
             new SpacerElement(0f, MpfHelpSize),   // height strut = the side; the label box sets the width
             new TextElement(() => "?", Color: () => NeutralText(), Width: MpfHelpSize, Align: TextAlign.Center,
@@ -120,7 +121,7 @@ internal sealed partial class MotionStudio
     {
         Bare = true,
         OnHover = over => _mpfHelpHover[id] = over,
-        OnClickWithRect = r => MpfToggleTip(id, title, sub, body, r),
+        OnClickWithRect = r => MpfToggleTip(id, titleKey, subKey, bodyKey, r),
     })
     {
         FillColorFn = () => MpfTipOpenFor(id) ? Over(Menu.MenuAccent with { A = 0.35f }, NeutralFill())
@@ -145,8 +146,8 @@ internal sealed partial class MotionStudio
             }, Width: MpfTipIcon),
             new CellElement(new ColumnElement(new HudElement[]
             {
-                new TextElement(() => _mpfTipTitle, Color: () => TextColor(), NoWrap: true, FontSize: 14) { Bold = true, Ellipsize = true },
-                new TextElement(() => _mpfTipSubText, Color: () => MutedColor(), NoWrap: true, FontSize: 11) { Bold = true, Ellipsize = true },
+                new TextElement(() => _mpfTipTitle.Length > 0 ? L(_mpfTipTitle) : "", Color: () => TextColor(), NoWrap: true, FontSize: 14) { Bold = true, Ellipsize = true },
+                new TextElement(() => _mpfTipSubText.Length > 0 ? L(_mpfTipSubText) : "", Color: () => MutedColor(), NoWrap: true, FontSize: 11) { Bold = true, Ellipsize = true },
             }, Gap: 1f), Weight: 1f),
             new BubbleElement(new SelectableElement(new RowElement(new HudElement[]
                 {
@@ -160,7 +161,7 @@ internal sealed partial class MotionStudio
                 CornerRadius = RoundRadius(24f), PaddingX = 0f, PaddingY = 0f,
             },
         }, Gap: 10f),
-        new BubbleElement(new TextElement(() => _mpfTipBody, Color: () => TextColor()))
+        new BubbleElement(new TextElement(() => _mpfTipBody.Length > 0 ? L(_mpfTipBody) : "", Color: () => TextColor()))
         {
             FillColorFn = () => TileColor(), CornerRadius = 6f, PaddingX = 10f, PaddingY = 8f,
         },

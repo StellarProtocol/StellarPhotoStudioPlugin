@@ -27,7 +27,7 @@ internal sealed partial class MotionStudio
     private float _mpHideNext;
     private bool _mpEyeHover;
 
-    private string MpHideSuffix => _mpHideMe ? " · you hidden" : "";
+    private string MpHideSuffix => _mpHideMe ? " · " + L("ms.st.hidden") : "";
 
     // "You" (accent bold) dimmed to ~55 % while hidden.
     private ColorRgba MpYouLabelColor()
@@ -100,9 +100,9 @@ internal sealed partial class MotionStudio
 
     private HudElement MpEyeIcon() => new BubbleElement(new SelectableElement(new RowElement(new HudElement[]
         {
-            new SpacerElement(0f, MpStagePinW),   // height strut
+            new SpacerElement(0f, MsIconW),   // height strut
             new CellElement(new RowElement(new HudElement[] { new ImageElement(MpEyePng, MpPinGlyph, MpPinGlyph) { Live = true } },
-                Gap: 0.01f, Justify: RowJustify.Center), Width: MpStagePinW),
+                Gap: 0.01f, Justify: RowJustify.Center), Width: MsIconW),
         }, Gap: 0.01f, Justify: RowJustify.Center),
         OnClick: MpToggleHideMe)
     {
@@ -111,7 +111,7 @@ internal sealed partial class MotionStudio
     })
     {
         FillColorFn = () => MpEyeFill(),
-        CornerRadius = RoundRadius(MpStagePinW), PaddingX = 0f, PaddingY = 0f,
+        CornerRadius = RoundRadius(MsIconW), PaddingX = 0f, PaddingY = 0f,
     };
 
     // Pre-drawn 16 / 24 px per state (tools/icons/gen-eye-icon.py); the SAME array comes back until the state or the

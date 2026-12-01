@@ -7,8 +7,9 @@ using Stellar.Abstractions.Services;
 
 namespace Stellar.PhotoStudio;
 
-// Motion Studio — MUSIC (stage redesign 2026-11-18, motion-player-APPROVED.md): ONE song for the whole group, a free
-// pick from every .wav/.mp3 in the motions folder + "None" — no longer matched to motion names. The pick is remembered
+// Motion Studio — MUSIC (stage redesign 2026-11-18, motion-player-APPROVED.md; panel per the 2026-12-01 redesign §1: On chip
+// + music ComboBox, Volume, Offset fine-tune row — MotionStudio.StepRow.cs): ONE song for the whole group, a free pick
+// from every .wav/.mp3 in the motions folder + "None" (this song's files first — MotionStudio.Combos.cs). The pick is remembered
 // globally (config, by file name); a picked file that has gone from the folder reads as None. Plays on YOUR speakers in
 // step with the shared clock (local only, never team voice). Engine: MotionMusicPlayer (winmm waveOut on its own thread,
 // seek / pause / position).
@@ -25,12 +26,13 @@ namespace Stellar.PhotoStudio;
 internal sealed partial class MotionStudio
 {
     private const float MpMusicDrift = 0.08f, MpMusicDriftEvery = 0.5f, MpMusicSaveDelay = 0.5f;
-    private const float MpMusicChipW = 100f, MpMusicDropW = MpInnerW - MpMusicChipW - MpRowGap;   // 324
+    private const float MsOnChipW = 56f, MsVolLabelW = 56f, MsVolValueW = 40f;
+    private const float MsPickW = MsRightInner - MsOnChipW - MpRowGap;   // a file combo after the On chip (312)
     private const string MpMusicFileKey = "motionstudio_music_file";
     internal const double MsOffsetSliderMax = 10.0, MsOffsetMax = 600.0;   // music + camera Offset: slider ±10 s, typed ±600 s
 
     private MotionMusicPlayer? _mpMusic;
-    private readonly List<string> _mpMusicOptions = new() { "None" };
+    private readonly List<string> _mpMusicOptions = new() { "" };   // [0] = None (the combo shows the localized word)
     private readonly List<string> _mpMusicPaths = new() { "" };   // parallel to _mpMusicOptions
     private string _mpMusicFile = "";      // the pick (file name, "" = None) — persisted
     private string _mpMusicPickPath = "";  // the pick's full path this session ("" = by name only)
@@ -83,7 +85,7 @@ internal sealed partial class MotionStudio
     private void MpMusicRefresh()
     {
         _mpMusicOptions.Clear(); _mpMusicPaths.Clear();
-        _mpMusicOptions.Add("None"); _mpMusicPaths.Add("");
+        _mpMusicOptions.Add(""); _mpMusicPaths.Add("");
         foreach (var f in _msAll)
             if (f.IsMusic) { _mpMusicOptions.Add(Path.GetFileName(f.Path)); _mpMusicPaths.Add(f.Path); }
         MpMusicResolve();
@@ -171,9 +173,6 @@ internal sealed partial class MotionStudio
         MpMusicCfgDirty();
     }
 
-    // Slider 0..1 ↔ ±MsOffsetSliderMax s (the typed API MsSetMusicOffset takes more).
-    private void MpSetOffset(float v) => MsSetMusicOffset((Math.Clamp(v, 0f, 1f) * 2.0 - 1.0) * MsOffsetSliderMax);
-
     /// <summary>Music Offset in seconds (slider ±10 s; a typed value up to ±600 s), 0.01 s steps, saved into the selected
     /// song's song.json (debounced). Re-seeks the music at the next sync.</summary>
     internal void MsSetMusicOffset(double sec)
@@ -191,31 +190,32 @@ internal sealed partial class MotionStudio
         return _mpVolText.Text;
     }
 
-    private string MpOffsetText()
-    {
-        int k = (int)MathF.Round(_mpOffset * 100f);
-        if (_mpOffText.Key != k)
-        {
-            _mpOffText.Key = k;
-            _mpOffText.Text = (k > 0 ? "+" : k < 0 ? "-" : "") +
-                              (Math.Abs(k) / 100f).ToString("0.00", CultureInfo.InvariantCulture) + " s";
-        }
-        return _mpOffText.Text;
-    }
+    private string MpOffsetText() => MsSigned(_mpOffText, _mpOffset, " s");   // MotionStudio.StepRow.cs
 
-    // Row 1: "Play music" chip + the pill dropdown (always pickable while the folder has a sound file; recessed "None"
-    // pill when it has none). Rows 2–3: Volume / Offset sliders (recessed while None is picked). Same rows in every state.
-    private HudElement MpMusicPanel() => SectionPanel(() => "Music", () => "only you hear it",
-        // Chip then the dropdown filling the rest of the row right after it (fixed widths summing to MpInnerW; the old
-        // flexible spacer + 200 px dropdown left it floating at the right edge).
+    // Row 1: On chip + the music combo (recessed "No music files" when the folder has none); Volume; Offset fine-tune row
+    // (recessed while None is picked). Same rows in every state.
+    private bool MsHasMusicFiles => _mpMusicOptions.Count > 1;
+
+    private HudElement MpMusicPanel() => SectionPanel(() => L("ms.music.cap"), () => L("ms.music.hint"),
         new RowElement(new HudElement[]
         {
-            TabChip("Play music", MpMusicChipW, () => _mpMusicOn, MpToggleMusic),
-            new CellElement(new ConditionalElement(() => _mpMusicOptions.Count > 1,
-                new DropdownElement(() => _mpMusicIdx, () => _mpMusicOptions, MpMusicPick, Width: MpMusicDropW)
-                    { Style = DropdownStyle.Pill, CornerRadius = RoundRadius(MpStageRowH), MaxVisibleRows = 6 },
-                RecessedButton(() => "None", PanelColor, MpMusicDropW - MpPillInset)), Width: MpMusicDropW),
+            new ConditionalElement(() => MsHasMusicFiles,
+                TabChip("ms.on", MsOnChipW, () => _mpMusicOn, MpToggleMusic), MpRecessedChip("ms.on", MsOnChipW)),
+            new CellElement(new ConditionalElement(() => MsHasMusicFiles, MsMusicPicker(120f),
+                MsEmptyPicker("ms.music.noFiles", MsPickW)), Weight: 1f),
         }, Gap: MpRowGap),
-        MpSliderRow("Volume", () => _mpVolume, MpSetVolume, () => MpHasMusic, MpVolumeText),
-        MpSliderRow("Offset", () => Math.Clamp((_mpOffset / (float)MsOffsetSliderMax + 1f) * 0.5f, 0f, 1f), MpSetOffset, () => MpHasMusic, MpOffsetText));
+        new RowElement(new HudElement[]
+        {
+            new CellElement(new RowElement(new HudElement[]
+            {
+                new SpacerElement(0f, PillHeight),   // the row's height strut rides in the label cell (no extra gap)
+                new TextElement(() => L("ms.music.volume"), Color: () => MutedColor(), NoWrap: true) { Ellipsize = true },
+            }, Gap: 0.01f), Width: MsVolLabelW),
+            new CellElement(new SliderElement(() => _mpVolume, v => MpSetVolume(v), 0f, 1f, () => MpHasMusic)
+                { SquareHandle = true, HandleSize = 14f }, Weight: 1f),
+            new CellElement(new TextElement(MpVolumeText, Color: () => MutedColor(), Width: MsVolValueW, Align: TextAlign.Right,
+                NoWrap: true), Width: MsVolValueW),
+        }, Gap: MpRowGap),
+        MsStepRow("ms.offset", () => _mpOffset, MsSetMusicOffset, MsLinU(MsOffsetSliderMax), MsLinV(MsOffsetSliderMax), 0.01,
+            -MsOffsetMax, MsOffsetMax, MpOffsetText, () => MpHasMusic));
 }

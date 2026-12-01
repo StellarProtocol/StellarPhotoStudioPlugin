@@ -1,0 +1,132 @@
+using System;
+using System.Collections.Generic;
+using Stellar.Abstractions.Domain;
+using Stellar.Abstractions.Services;
+
+namespace Stellar.PhotoStudio;
+
+// Motion Studio — PLAY panel (prototype §1 / §5a-b), right column top. Caption hint "everyone in sync" + the CURRENT play
+// hotkey binding (nothing while unbound — all hotkeys ship unbound).
+//   row 1  big 36 px "▶ Play all" (Primary, fills) · Stop (96, recessed while idle; reads Cancel during a count-in / load)
+//   row 2  timeline: current time · slider over the part on stage (drag = scrub, re-poses everyone) · part length
+//   row 3  ‹ exact-frame box › "frame" … Freeze here / Resume toggle (MotionStudio.FrameRow.cs)
+//   row 4  chips Loop (default OFF, not saved) · Hide window · Count-in pill dropdown (MotionStudio.Start.cs)
+// The ▶ is Photo Studio's own pre-drawn play glyph (Resources/icons/<px>/play.png), tinted with the pill label colour —
+// "▶" as text is not trusted in a bold pill label (KB §6 glyph list).
+// Fixed cells summing to the panel's inner width (376), so a label change never moves a neighbour.
+internal sealed partial class MotionStudio
+{
+    private const float MsBigH = 36f, MsBigStrut = MsBigH - 2f * SelectablePadY;   // 28 + 4 + 4
+    private const float MsStopW = 96f, MsPlayW = MsRightInner - MsStopW - MpRowGap;  // 272
+    private const float MsTimeW = 48f, MpLoopW = 64f, MpHideWinW = 112f, MpCountDropW = 150f, MsPlayGlyph = 15f;
+    private static readonly int[] MsPlaySizes = { 12, 15, 16, 24 };
+
+    private readonly MpText _msNowText = new(), _msLenText = new();
+
+    // ── play glyph ────────────────────────────────────────────────────────────────────────────────────────────────
+    private float _msPlayScale = -1f;
+    private byte[]? _msPlayPicked;
+
+    private byte[]? MsPlayPng()
+    {
+        var fw = _services.Framework;
+        float scale = fw.CanvasWidth > 1 && fw.ScreenWidth > 0 ? (float)fw.ScreenWidth / fw.CanvasWidth : 1f;
+        if (scale == _msPlayScale && _msPlayPicked != null) return _msPlayPicked;
+        _msPlayScale = scale;
+        float want = MsPlayGlyph * scale;
+        int pick = MsPlaySizes[^1];
+        foreach (int s in MsPlaySizes) if (s >= want - 0.05f) { pick = s; break; }
+        return _msPlayPicked = CachedRes("Stellar.PhotoStudio.icons." + Inv(pick) + ".play.png") ?? _msPlayPicked;
+    }
+
+    // ── big pills (36 px, r17, bold 15) ───────────────────────────────────────────────────────────────────────────
+    private HudElement MsBigLabel(Func<string> label, Func<ColorRgba> text, float labelW, bool glyph) =>
+        new RowElement(new HudElement[]
+        {
+            new SpacerElement(PillPadX, MsBigStrut),
+            new CellElement(new RowElement(glyph
+                ? new HudElement[]
+                {
+                    new ImageElement(MsPlayPng, (int)MsPlayGlyph, (int)MsPlayGlyph) { Live = true, Tint = () => text() },
+                    new TextElement(label, Color: () => text(), NoWrap: true, FontSize: 15) { Bold = true, CenterCaps = true, Ellipsize = true },
+                }
+                : new HudElement[]
+                {
+                    new TextElement(label, Color: () => text(), NoWrap: true, FontSize: 15) { Bold = true, CenterCaps = true, Ellipsize = true },
+                }, Gap: 8f, Justify: RowJustify.Center), Width: labelW),
+            new SpacerElement(PillPadX, MsBigStrut),
+        }, Gap: 0.01f, Justify: RowJustify.Center);
+
+    private HudElement MsBigPill(Func<string> label, Func<ColorRgba> fill, Func<ColorRgba> text, Action click, float labelW,
+        bool glyph = false) => new BubbleElement(new SelectableElement(MsBigLabel(label, text, labelW, glyph), OnClick: click))
+        {
+            FillColorFn = () => fill(), PaddingX = 0f, PaddingY = 0f, CornerRadius = RoundRadius(MsBigH),
+        };
+
+    private HudElement MsBigRecessed(Func<string> label, float labelW, bool glyph = false) => new BubbleElement(
+        MsBigLabel(label, () => RecessedLabel(PanelColor()), labelW, glyph))
+        {
+            FillColorFn = () => RecessShade, PaddingX = SelectablePadX, PaddingY = SelectablePadY, CornerRadius = RoundRadius(MsBigH),
+        };
+
+    // ── texts ─────────────────────────────────────────────────────────────────────────────────────────────────────
+    private string MsNowText() => MpTimeCached(_msNowText,
+        MpGroupActive ? (int)MathF.Round(MpSharedT() * _mpGroupFps) : 0, MpGroupActive ? _mpGroupFps : _mpRefFps);
+
+    private string MsLenText() => MpGroupActive
+        ? MpTimeCached(_msLenText, _mpGroupEnd - _mpGroupStart, _mpGroupFps)
+        : MpTimeCached(_msLenText, Math.Max(0, _mpEnd - _mpStart), _mpRefFps);
+
+    // "everyone in sync · F7" — the binding part only while the play action is bound; rebuilt when it / the language changes.
+    private KeyBinding? _msHintPlay;
+    private int _msHintGen = int.MinValue;
+    private string _msHint = "";
+
+    private string MsPlayHint()
+    {
+        KeyBinding? p = _mpKeyPlay?.CurrentBinding;
+        if (_msHintGen == _msLangGen && EqualityComparer<KeyBinding?>.Default.Equals(p, _msHintPlay)) return _msHint;
+        _msHintGen = _msLangGen; _msHintPlay = p;
+        _msHint = p is { } k ? L("ms.play.hint") + " · " + k : L("ms.play.hint");
+        return _msHint;
+    }
+
+    // ── layout ────────────────────────────────────────────────────────────────────────────────────────────────────
+    private HudElement MsPlayPanel()
+    {
+        const float pl = MsPlayW - MpPillInset, sl = MsStopW - MpPillInset;
+        Func<string> play = () => L("ms.play.playAll"), stop = () => L("ms.play.stop"), cancel = () => L("ms.play.cancel");
+        return SectionPanel(() => L("ms.play.cap"), MsPlayHint,
+            new RowElement(new HudElement[]
+            {
+                // Recessed during a count-in too; the Stop slot reads Cancel while counting or loading (same width).
+                MpPillCell(new ConditionalElement(() => MpCanPlay && !MpCounting,
+                    MsBigPill(play, PrimaryFill, PrimaryText, MpPlayAllStart, pl, glyph: true),
+                    MsBigRecessed(play, pl, glyph: true)), MsPlayW),
+                MpPillCell(new ConditionalElement(() => _mpState == MpState.Loading || MpCounting,
+                    MsBigPill(cancel, NeutralFill, NeutralText, MpCancelAny, sl),
+                    new ConditionalElement(() => MpGroupActive,
+                        MsBigPill(stop, NeutralFill, NeutralText, MpStopFromUser, sl), MsBigRecessed(stop, sl))), MsStopW),
+            }, Gap: MpRowGap),
+            new RowElement(new HudElement[]
+            {
+                new CellElement(new RowElement(new HudElement[]
+                {
+                    new SpacerElement(0f, PillHeight),   // the row's height strut rides in the time cell
+                    new TextElement(MsNowText, Color: () => MutedColor(), Width: MsTimeW, NoWrap: true),
+                }, Gap: 0.01f), Width: MsTimeW),
+                new CellElement(new SliderElement(MpFrameGet, MpFrameSet, 0f, 1f, () => MpGroupActive)
+                    { SquareHandle = true, HandleSize = 14f }, Weight: 1f),
+                new CellElement(new TextElement(MsLenText, Color: () => MutedColor(), Width: MsTimeW, Align: TextAlign.Right,
+                    NoWrap: true), Width: MsTimeW),
+            }, Gap: MpRowGap),
+            MpFrameRow(),   // MotionStudio.FrameRow.cs
+            new RowElement(new HudElement[]
+            {
+                TabChip("ms.play.loop", MpLoopW, () => _mpLoop, MpToggleLoop),
+                TabChip("ms.play.hideWindow", MpHideWinW, () => _mpHideWin, MpToggleHideWin),
+                new CellElement(new DropdownElement(() => _mpCountIdx, MpCountOptions, MpPickCountIn, Width: MpCountDropW)
+                    { Style = DropdownStyle.Pill, CornerRadius = RoundRadius(PillHeight) }, Width: MpCountDropW),
+            }, Gap: MpRowGap));
+    }
+}

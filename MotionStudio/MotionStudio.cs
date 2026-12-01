@@ -5,31 +5,30 @@ using Stellar.Abstractions.Services;
 
 namespace Stellar.PhotoStudio;
 
-// "Motion Studio" window (photostudio.motionstudio) — ported 1:1 from the Experiment plugin's Motion Player (multi-dancer
-// STAGE, user-approved 2026-11-18; _scratch\prototypes\motion-player-APPROVED.md). "You" + up to 20 local photo copies
-// each dance their own MMD .vmd motion on ONE shared clock, with one shared Part, Loop, Freeze / Frame / Resume, and one
-// song on your speakers. Everything is local-only (client-side ECS calls, no RPC). Engine: Engine\MotionStudio.Engine*.cs
-// (ECS-Animation-Rukhanka.md). Opened from its own launcher tile (MotionStudio.Host.cs).
+// "Motion Studio" window (photostudio.motionstudio) — the redesigned two-column window (REDESIGN APPROVED 2026-12-01,
+// _scratch\prototypes\motion-player-friendly.html + motion-player-APPROVED.md "MOTION STUDIO"). "You" + up to 20 local photo
+// copies each dance their own MMD .vmd file (+ up to 3 layer files) on ONE shared clock, with one Part, Loop, Freeze /
+// Frame / Resume, one song on your speakers and an optional MMD camera. Everything is local-only (client-side ECS calls,
+// no RPC). Engine: Engine\MotionStudio.Engine*.cs (ECS-Animation-Rukhanka.md). Opened from its own launcher tile
+// (MotionStudio.Host.cs). Every user-facing string is an ms.* catalog key (MotionStudio.Text.cs).
 //
-//   ToolHeader   accent tile + dancing-figure art, live status (Ready / Loading X of Y / Playing / Frozen / error)
-//   STAGE        MotionStudio.StagePanel.cs (dancers + copies: .Stage.cs, layers: .Layers.cs, listing: .List.cs + .Scan.cs)
-//   SONGS        song folders + song.json: .Songs.cs, .SongStore.cs; Use this song / Save setup: .SongUse.cs (pure: Songs\)
-//   PART / PLAY  MotionStudio.Panels.cs      MUSIC  MotionStudio.Music.cs (engine MotionMusicPlayer.cs)
-//   CAMERA       MotionStudio.CameraPanel.cs (MMD camera VMD; engine MotionStudio.Camera*.cs)
+//   900 px, fixed height (MotionStudio.Window.cs): ToolHeader with the live status · LEFT = SONG (.SongPanel.cs) + DANCERS
+//   (.Dancers.cs, card lines .DancerLines.cs) · RIGHT = PLAY (.PlayPanel.cs, frame row .FrameRow.cs, start row .Start.cs) +
+//   MUSIC (.Music.cs) + CAMERA (.CameraPanel.cs, slider rows .StepRow.cs) + MORE (.MorePanel.cs) · footer line.
+//   File pickers = framework ComboBoxElement (.Combos.cs). Songs: .Songs.cs, .SongStore.cs, .SongUse.cs (pure: Songs\).
 // Game side: conversion queue + clip cache .Load.cs · group / shared clock .Play.cs · per-tick drive .CopyDrive.cs ·
 // layer / release / readiness .Anim.cs · VMD face (Face chip) .Face.cs + .FaceBind.cs · Body chip .Body.cs ·
 // "move copy here" pin .Move.cs · Clone player (absent player → copy): window .CloneWindow.cs + .CloneRows.cs, add job
 // .Clone.cs, visibility + weapon hide .CloneShow.cs, Lua search / look .GhostLua.cs, ghost models .Ghost.cs.
 // Add monster (a monster body → copy): window .MonsterWindow.cs + .MonsterRows.cs, list + tags .MonsterList.cs, add job
-// .Monster.cs + .MonsterRig.cs.
-// "Motion fixes" (T-pose motions): window .FixesWindow.cs + help popover .FixesTip.cs, state + re-conversion .Fixes.cs.
-// START row (count-in, Hide window, unbound hotkeys, countdown badge): .Start.cs.
+// .Monster.cs + .MonsterRig.cs. "Motion fixes" (per-file Kind / T-pose / 60 FPS): window .FixesWindow.cs + help popover
+// .FixesTip.cs, state + re-conversion .Fixes.cs.
 //
 // Performance (Plugin-Performance-Rules.md): one 10 Hz tick that returns after a few field checks unless the window is
 // shown, a group loads / plays, or a copy is still loading; the status string is rebuilt only when what it shows changes
-// (state, counts, tenth of a second); row/value Funcs read cached strings. Conversion runs on a worker (managed data
-// only). The per-tick drive (N dancers × ~0.01 ms, 0 B) is subscribed only while playing. Prebuild = true: every value
-// Func reads managed fields only.
+// (state, counts, tenth of a second, language); row/value Funcs read cached strings. Conversion runs on a worker (managed
+// data only). The per-tick drive (N dancers × ~0.01 ms, 0 B) is subscribed only while playing. Prebuild = true: every
+// value Func reads managed fields only.
 internal sealed partial class MotionStudio
 {
     private enum MpState { Idle, Loading, Playing, Frozen }
@@ -39,13 +38,13 @@ internal sealed partial class MotionStudio
     private MpState _mpState;
     private string _mpErr = "";                        // non-empty = red status until the next action
 
-    private string _mpStatus = $"Ready · 1 dancer · 0 copies of {MpMaxCopies}";
-    private int _mpStatusTone;                         // 0 muted · 1 green · 2 red
+    private string _mpStatus = "";
+    private int _mpStatusTone;                         // 0 muted · 1 green · 2 red · 3 amber
+    private bool _mpStatusCheck;                       // green "done" line: the check mark in front (no "✓" glyph)
     private long _mpStatusKey = -1;
     // Amber tail of the header while playing with MpManyDancers+ dancers (addendum 20 COPIES); "" otherwise. Its own
     // text element (not rich text in _mpStatus) so the status Ellipsize can never cut through a colour tag.
     private string _mpStatusWarn = "";
-    private const string MpManyDancersNote = " · many dancers, FPS may drop";
     private static readonly ColorRgba MpWarnAmber = Rgb(0xffcc73);   // house amber (Caution wash colour)
 
     private static readonly string[] MpIconFiles = { "16", "18", "24", "32", "36", "48", "64" };
@@ -54,10 +53,11 @@ internal sealed partial class MotionStudio
     private void InitMotionPlayer()
     {
         _ = MpYou;   // slot 0 exists from the start
-        _mpWindow = RegisterWindow("photostudio.motionstudio", _loc.T("ms.title"), 28, BuildMotionPlayerRoot(), 476f,
-                                   MpInWorld, prebuild: true);
+        InitMsText();    // language switch → cached composed strings rebuild (MotionStudio.Text.cs)
+        _mpWindow = RegisterWindow("photostudio.motionstudio", _loc.T("ms.title"), 28, BuildMsRoot(), MsWinW,
+                                   MpInWorld, prebuild: true);   // MotionStudio.Window.cs
         InitMpMusic();   // before the window is used: config + the (idle, threadless) music player
-        InitMpCamUi();   // CAMERA section: chip, pick, offset, Hide HUD (config; MotionStudio.CameraPanel.cs)
+        InitMpCamUi();   // CAMERA section: chip, pick, Hide HUD (config; MotionStudio.CameraPanel.cs)
         InitMpFace();    // Face chip (persisted)
         InitMpBody();    // Body chip (persisted; after Face — both off is refused)
         InitMpClone();   // Clone player child window (MotionStudio.CloneWindow.cs)
@@ -77,7 +77,7 @@ internal sealed partial class MotionStudio
         CloseClonePlayer();
         DisposeMpMonster();   // list-build timer + the Add monster window
         CloseMotionFixes();
-        CloseCameraTune();
+        DisposeMsText();
         // Stop (You reset), recycle every stage copy, drop the clips (the engine's dispose right after leaks them on purpose).
         try { MpShutdown(); } catch { }
         DisposeMpMusic();   // flush unsaved music settings, close the audio device, end its thread
@@ -109,7 +109,7 @@ internal sealed partial class MotionStudio
         CloseClonePlayer();
         CloseAddMonster();
         CloseMotionFixes();
-        CloseCameraTune();
+        MpfCloseTip();
     }
 
     // ── tick (10 Hz) ──────────────────────────────────────────────────────────────────────────────────────────────
@@ -144,7 +144,7 @@ internal sealed partial class MotionStudio
 
     private void MpUpdateStatus()
     {
-        if (MpMoveStatus()) { _mpStatusWarn = ""; return; }   // "✓ Moved Copy N to your spot" ~3 s (MotionStudio.Move.cs)
+        if (MsFlashStatus()) { _mpStatusWarn = ""; return; }   // "Loaded / Saved / Moved …" green ~3 s (MotionStudio.Window.cs)
         long key;
         int onStage = MpOnStage();
         if (_mpErr.Length > 0) key = 1L << 40;
@@ -156,35 +156,41 @@ internal sealed partial class MotionStudio
             case MpState.Frozen:  key = (4L << 40) | (uint)MathF.Round(_mpFrozenT * 10f); break;
             default:              key = (5L << 40) | ((long)MpStageUsed << 8) | (uint)_mpCopyCount; break;   // used: full note
         }
+        key ^= (long)(_msLangGen & 0x7f) << 48;   // a language switch rebuilds the line
         if (key == _mpStatusKey) return;
         _mpStatusKey = key;
-        _mpStatusWarn = _mpErr.Length == 0 && _mpState == MpState.Playing && onStage >= MpManyDancers ? MpManyDancersNote : "";
+        _mpStatusCheck = false;
+        _mpStatusWarn = _mpErr.Length == 0 && _mpState == MpState.Playing && onStage >= MpManyDancers
+            ? " · " + L("ms.st.many") : "";
         if (_mpErr.Length > 0) { _mpStatus = _mpErr; _mpStatusTone = 2; return; }
         // Count-in with the window left up (Hide window off): "Starting in N…" in the Caution amber.
-        if (MpCounting) { _mpStatus = MpStartingText[MpCountLeft]; _mpStatusTone = 3; return; }
-        var inv = CultureInfo.InvariantCulture;
+        if (MpCounting) { _mpStatus = LF("ms.st.starting", Inv(MpCountLeft)); _mpStatusTone = 3; return; }
+        string song = MsStatusSong();
         switch (_mpState)
         {
             case MpState.Loading:
                 int y = _mpNeeds.Count, x = Math.Min(MpNeedsDone() + 1, y);
-                _mpStatus = $"Loading {x.ToString(inv)} of {y.ToString(inv)} {(y == 1 ? "motion" : "motions")}…";
+                _mpStatus = LF("ms.st.loading", Inv(x), Inv(y));
                 _mpStatusTone = 0; break;
             case MpState.Playing:
-                _mpStatus = $"Playing · {onStage.ToString(inv)} {(onStage == 1 ? "dancer" : "dancers")} · " +
-                            $"{MpTime(MpSharedT())} / {MpTime(MpPartLen)}{MpSongSuffix}{MpCamSuffix}{MpHideSuffix}";
+                string t = MpTime(MpSharedT()), len = MpTime(MpPartLen);
+                _mpStatus = (song.Length > 0 ? LF("ms.st.playing", song, t, len) : LF("ms.st.playingNoSong", t, len))
+                            + MpCamSuffix + MpHideSuffix;
                 _mpStatusTone = 1; break;
             case MpState.Frozen:
-                _mpStatus = $"Frozen at {MpTime(_mpFrozenT)} · move the slider to pick another pose{MpCamSuffix}{MpHideSuffix}";
+                _mpStatus = LF("ms.st.frozen", MpTime(_mpFrozenT)) + MpCamSuffix + MpHideSuffix;
                 _mpStatusTone = 1; break;
             default:
                 // At 20 (a Clone player add in flight holds a slot too): the same line as the Clone player window.
                 if (MpStageUsed >= MpMaxCopies) { _mpStatus = MpcFullNote + MpHideSuffix; _mpStatusTone = 0; break; }
-                int n = 1 + _mpCopyCount;
-                _mpStatus = $"Ready · {n.ToString(inv)} {(n == 1 ? "dancer" : "dancers")} · " +
-                            $"{_mpCopyCount.ToString(inv)} {(_mpCopyCount == 1 ? "copy" : "copies")} of {MpMaxCopies.ToString(inv)}{MpHideSuffix}";
+                _mpStatus = L("ms.st.ready") + (song.Length > 0 ? " · " + song : "") + " · " + MsDancers(1 + _mpCopyCount)
+                            + MpCamSuffix + (_mpMusicOn && MpHasMusic ? " · " + L("ms.st.music") : "") + MpHideSuffix;
                 _mpStatusTone = 0; break;
         }
     }
+
+    // The selected song's name for the header ("" = no song; Loose files localized).
+    private string MsStatusSong() => _msSong == null ? "" : _msSong.IsLoose ? L("ms.song.loose") : _msSong.Name;
 
     private ColorRgba MpStatusColor() => _mpStatusTone switch
     {
@@ -209,25 +215,4 @@ internal sealed partial class MotionStudio
         for (int i = 0; i < MpIconSizes.Length; i++) if (MpIconSizes[i] >= want - 0.05f) { pick = i; break; }
         return _mpIconPicked = CachedPng("motionplayer-" + MpIconFiles[pick] + ".png") ?? _mpIconPicked;
     }
-
-    // ── layout ────────────────────────────────────────────────────────────────────────────────────────────────────
-    // Fixed height in every state: the STAGE keeps You + a 6-row scrolling copy list, the PLAY Stop slot swaps for Cancel
-    // at the same width, the MUSIC row swaps its dropdown for a recessed "None" pill of the same size.
-    // Header status = [weighted cell: the status, ellipsized] + [natural-width amber tail, 0 wide when empty].
-    private HudElement BuildMotionPlayerRoot() => new ColumnElement(new HudElement[]
-    {
-        ToolHeader(AccentIconBox(MpIconPng, ToolIconSize, ToolGlyphSize), () => _loc.T("ms.title"),
-            new RowElement(new HudElement[]
-            {
-                new CellElement(new TextElement(() => _mpStatus, Color: () => MpStatusColor(), NoWrap: true) { Ellipsize = true },
-                    Weight: 1f),
-                new TextElement(() => _mpStatusWarn, Color: () => EnsureContrast(MpWarnAmber, Menu.MenuBackground, PillMinContrast),
-                    NoWrap: true),
-            }, Gap: 0.01f)),
-        MpStagePanel(),   // MotionStudio.StagePanel.cs
-        MpPartPanel(),    // MotionStudio.Panels.cs
-        MpMusicPanel(),   // MotionStudio.Music.cs
-        MpCameraPanel(),  // MotionStudio.CameraPanel.cs
-        MpPlayPanel(),    // MotionStudio.Panels.cs
-    }, Gap: 8f);
 }

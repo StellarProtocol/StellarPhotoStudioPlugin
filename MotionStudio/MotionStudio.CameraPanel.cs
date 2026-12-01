@@ -10,9 +10,10 @@ namespace Stellar.PhotoStudio;
 
 // Motion Studio — CAMERA section (addendum "CAMERA section", motion-player-APPROVED.md, user-approved 2026-11-18): the
 // window's UI over the MMD camera engine (MotionStudio.Camera*.cs, route brain — KB MMD-Camera.md). Layout copies
-// MUSIC: row 1 = 100 px "Camera" chip + pill dropdown of the camera files; row 2 = Offset slider (±10 s, 0.01 s; per song) + 64 px
-// Neutral "Tune…" pill (Camera tune child window, addendum CAMERA TUNE 2026-11-19) + 84 px "Hide HUD" chip.
-// No camera files → chip + dropdown recessed ("No camera files · add a camera .vmd").
+// MUSIC (redesign 2026-12-01 §1): row 1 = On chip + camera ComboBox; then the fine-tune rows Offset (±10 s on the slider,
+// typed ±600 s) / Height / Distance / Side / Zoom (MotionStudio.StepRow.cs — the old Camera tune child window is gone, its
+// rows live here); last row = Hide HUD chip + muted "mouse is locked while on" + Reset (tune → 0 / 0 / 0 / 100 %).
+// No camera files → chip + combo recessed ("No camera files · add a camera .vmd"), every fine-tune row recessed.
 //
 // Camera files = kind Camera (camera keys, no bone keys — the folder scan's content rule, Vmd/VmdPeek.cs — or a song.json
 // Kind override). They are listed ONLY here: a cached one never
@@ -30,12 +31,7 @@ namespace Stellar.PhotoStudio;
 // Saved with the music settings (one debounced save, MpSaveMusicCfg → MpCamWriteCfg).
 internal sealed partial class MotionStudio
 {
-    private const float MpCamHudW = 84f;
-    // Row 2 (addendum CAMERA TUNE): Offset label · slider · value · "Tune…" pill · Hide HUD chip, fixed cells summing to
-    // MpInnerW (432 = 52 + 148 + 52 + 64 + 84 + 4×8). "Tune…" bold 13 ≈ 38 px label + 24 (house pill = label + 24).
-    private const float MpCamTuneW = 64f;
-    private const float MpCamOffSliderW = MpInnerW - MpLabelW - MpValueW - MpCamTuneW - MpCamHudW - 4f * MpRowGap;   // 148
-    private const string MpCamNoFiles = "No camera files · add a camera .vmd";
+    private const float MpCamHudW = 96f, MsCamResetW = 80f;
 
     private bool _mpCamWant;                       // the Camera chip (persisted)
     private int _mpCamHold = -1;                   // group serial the camera stays off for (after any exit)
@@ -51,7 +47,6 @@ internal sealed partial class MotionStudio
         _mpCamWant = _cfg.Get<bool>("motionstudio_camera_on", false);
         _mpCamHudHide = _cfg.Get<bool>("motionstudio_camera_hide_hud", false);
         _mpCamPick = _cfg.Get<string>("motionstudio_camera_file", "") ?? "";
-        InitMpCamTuneWindow();    // its child window (MotionStudio.CameraTuneWindow.cs)
     }
 
     // Inside MpSaveMusicCfg, before its _cfg.Save().
@@ -62,7 +57,7 @@ internal sealed partial class MotionStudio
         _cfg.Set<string>("motionstudio_camera_file", _mpCamPick);
     }
 
-    private string MpCamSuffix => _mpCamOn ? " · camera" : "";
+    private string MpCamSuffix => _mpCamOn ? " · " + L("ms.st.camera") : "";
 
     // ── engagement (10 Hz tick + after Play all / chip / pick) ────────────────────────────────────────────────────
     private void MpCamSync()
@@ -182,10 +177,6 @@ internal sealed partial class MotionStudio
         MpMusicCfgDirty();
     }
 
-    private float MpCamOffsetGet() => Math.Clamp(((float)(_mpCamOffset / 30.0 / MsOffsetSliderMax) + 1f) * 0.5f, 0f, 1f);
-
-    private void MpCamOffsetSet(float v) => MsSetCameraOffset((Math.Clamp(v, 0f, 1f) * 2.0 - 1.0) * MsOffsetSliderMax);
-
     /// <summary>Camera Offset in seconds (slider ±10 s; typed up to ±600 s), 0.01 s steps, saved into the selected song's
     /// song.json (debounced). Live from the next camera frame.</summary>
     internal void MsSetCameraOffset(double sec)
@@ -197,49 +188,53 @@ internal sealed partial class MotionStudio
 
     internal double MsCameraOffset => _mpCamOffset / 30.0;
 
-    private string MpCamOffsetText()
-    {
-        int k = (int)Math.Round(_mpCamOffset / 30.0 * 100.0);
-        if (_mpCamOffText.Key != k)
-        {
-            _mpCamOffText.Key = k;
-            _mpCamOffText.Text = (k > 0 ? "+" : k < 0 ? "-" : "") +
-                                 (Math.Abs(k) / 100f).ToString("0.00", CultureInfo.InvariantCulture) + " s";
-        }
-        return _mpCamOffText.Text;
-    }
+    private string MpCamOffsetText() => MsSigned(_mpCamOffText, _mpCamOffset / 30.0, " s");   // MotionStudio.StepRow.cs
 
     // ── CAMERA panel ──────────────────────────────────────────────────────────────────────────────────────────────
-    private HudElement MpCameraPanel() => SectionPanel(() => "Camera", () => "only you see it · mouse locked while on",
-        new RowElement(new HudElement[]
-        {
-            new ConditionalElement(() => _mpCamFiles.Count > 0,
-                TabChip("Camera", MpMusicChipW, () => _mpCamWant, MpCamToggle),
-                MpRecessedChip("Camera", MpMusicChipW)),
-            new CellElement(new ConditionalElement(() => _mpCamFiles.Count > 0,
-                new DropdownElement(() => _mpCamIdx, () => _mpCamOptions, MpCamPickIdx, Width: MpMusicDropW)
-                    { Style = DropdownStyle.Pill, CornerRadius = RoundRadius(MpStageRowH), MaxVisibleRows = 6 },
-                RecessedButton(() => MpCamNoFiles, PanelColor, MpMusicDropW - MpPillInset)), Width: MpMusicDropW),
-        }, Gap: MpRowGap),
-        // MpSliderRow's three cells (shorter slider) + Neutral "Tune…" (opens Camera tune, .CameraTuneWindow.cs) + Hide HUD.
-        new RowElement(new HudElement[]
-        {
-            new CellElement(new TextElement(() => "Offset", Color: () => MutedColor(), NoWrap: true), Width: MpLabelW),
-            new CellElement(new SliderElement(MpCamOffsetGet, MpCamOffsetSet, 0f, 1f) { SquareHandle = true, HandleSize = 14f },
-                Width: MpCamOffSliderW),
-            new CellElement(new TextElement(MpCamOffsetText, Color: () => TextColor(), Width: MpValueW, Align: TextAlign.Right,
-                NoWrap: true), Width: MpValueW),
-            MpPillCell(NeutralButton(() => "Tune…", OpenCameraTune, MpCamTuneW - MpPillInset), MpCamTuneW),
-            TabChip("Hide HUD", MpCamHudW, () => _mpCamHudHide, MpCamToggleHud),
-        }, Gap: MpRowGap));
+    private bool MsCamHasFile() => _mpCamTrack != null;
+
+    private HudElement MpCameraPanel()
+    {
+        const double half = MsOffsetSliderMax;
+        Func<bool> on = MsCamHasFile;
+        const float rl = MsCamResetW - MpPillInset;
+        return SectionPanel(() => L("ms.cam.cap"), () => L("ms.cam.hint"),
+            new RowElement(new HudElement[]
+            {
+                new ConditionalElement(() => _mpCamFiles.Count > 0,
+                    TabChip("ms.on", MsOnChipW, () => _mpCamWant, MpCamToggle), MpRecessedChip("ms.on", MsOnChipW)),
+                new CellElement(new ConditionalElement(() => _mpCamFiles.Count > 0, MsCamPicker(120f),
+                    MsEmptyPicker("ms.cam.noFiles", MsPickW)), Weight: 1f),
+            }, Gap: MpRowGap),
+            MsStepRow("ms.offset", () => MsCameraOffset, MsSetCameraOffset, MsLinU(half), MsLinV(half), 0.01,
+                -MsOffsetMax, MsOffsetMax, MpCamOffsetText, on),
+            MsStepRow("ms.cam.height", () => _mpCamTuneH, v => MsSetCameraTune(v, _mpCamTuneD, _mpCamTuneS, _mpCamTuneZ),
+                MsLinU(MsCamHeightMax), MsLinV(MsCamHeightMax), 0.05, -MsCamHeightMax, MsCamHeightMax, MpCamTuneHLabel, on),
+            MsStepRow("ms.cam.distance", () => _mpCamTuneD, v => MsSetCameraTune(_mpCamTuneH, v, _mpCamTuneS, _mpCamTuneZ),
+                MsLinU(MsCamDistMax), MsLinV(MsCamDistMax), 0.05, -MsCamDistMax, MsCamDistMax, MpCamTuneDLabel, on),
+            MsStepRow("ms.cam.side", () => _mpCamTuneS, v => MsSetCameraTune(_mpCamTuneH, _mpCamTuneD, v, _mpCamTuneZ),
+                MsLinU(MsCamSideMax), MsLinV(MsCamSideMax), 0.05, -MsCamSideMax, MsCamSideMax, MpCamTuneSLabel, on),
+            // Zoom is shown and typed in % (the box parses "90" as 90 %); the setter takes the factor.
+            MsStepRow("ms.cam.zoom", () => _mpCamTuneZ * 100.0, v => MsSetCameraTune(_mpCamTuneH, _mpCamTuneD, _mpCamTuneS, v / 100.0),
+                v => MsZoomU(v / 100.0), u => MsZoomV(u) * 100.0, 1.0, MsCamZoomMin * 100.0, MsCamZoomMax * 100.0,
+                MpCamTuneZLabel, on),
+            new RowElement(new HudElement[]
+            {
+                TabChip("ms.cam.hideHud", MpCamHudW, () => _mpCamHudHide, MpCamToggleHud),
+                new CellElement(new TextElement(() => L("ms.cam.mouse"), Color: () => MutedColor(), NoWrap: true) { Ellipsize = true },
+                    Weight: 1f),
+                MpPillCell(PillOrRecessed(() => on() && !MpCamTuneDefault,
+                    NeutralButton(() => L("ms.cam.reset"), MsResetCameraTune, rl), () => L("ms.cam.reset"), PanelColor, rl), MsCamResetW),
+            }, Gap: MpRowGap));
+    }
 
     // Recessed (disabled) twin of a TabChip: same cell / strut / radius, sunken fill + faint label, no click (house rule
     // 22: disabled = recessed; RecessedLabel / RecessShade from Plugin.Style.cs).
-    private HudElement MpRecessedChip(string label, float width) => new CellElement(
+    private HudElement MpRecessedChip(string labelKey, float width) => new CellElement(
         new BubbleElement(new RowElement(new HudElement[]
             {
                 new SpacerElement(0f, ChipStrutHeight),
-                new TextElement(() => label, Color: () => RecessedLabel(PanelColor()), Align: TextAlign.Center, NoWrap: true)
+                new TextElement(() => L(labelKey), Color: () => RecessedLabel(PanelColor()), Align: TextAlign.Center, NoWrap: true)
                     { CenterCaps = true },
             }, Gap: 0.01f, Justify: RowJustify.Center))
         { FillColorFn = () => RecessShade, PaddingX = 4f, PaddingY = 1f, MaxWidth = width, CornerRadius = RoundRadius(ChipStrutHeight + 2f) },

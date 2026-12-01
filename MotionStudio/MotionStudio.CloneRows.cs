@@ -6,12 +6,13 @@ namespace Stellar.PhotoStudio;
 // "Clone player" MATCHES panel (MotionStudio.CloneWindow.cs): a VirtualList of 44 px tiles + 2 px gap, 5 rows of
 // height (228), scrolling past 5. Row = 36 px avatar (MotionStudio.CloneAvatar.cs) · bold name over a muted
 // "UID <showId> · <class> · Lv <n>" (weighted cell, both
-// ellipsized) + a 58 px "Add" pill (first match Primary, the rest Neutral on the tile). The pill turns recessed "…" on the
+// ellipsized) + a 72 px "Add" pill (first match Primary, the rest Neutral on the tile). The pill turns recessed "…" on the
 // row being added and recessed "Add" everywhere while another add runs, the stage is full, or the group loads. Feedback by
 // match identity (a new search or a scroll never moves it to another row): added → tile green ~1 s and the sub-line
-// "✓ Added as Copy N" ~3 s; failed → red sub-line until the next add or search.
+// "Added as Copy N" ~3 s; failed → red sub-line until the next add or search.
 // With no rows the panel shows one centred muted line (empty / Searching… / No player found / Search failed) in a box of
-// the list's height, so the window never changes size. Pooled rows read cached strings only.
+// the list's height, so the window never changes size. Pooled rows read cached strings only: the localized sub-line
+// "UID <showId> · <class> · Lv <n>" (ms.clone.sub) is cached per pool slot by (match, language).
 internal sealed partial class MotionStudio
 {
     private const float MpcRowH = 44f, MpcRowGap = 2f, MpcRowPitch = MpcRowH + MpcRowGap;
@@ -21,6 +22,9 @@ internal sealed partial class MotionStudio
 
     private int _mpcOffset;
     private bool _mpcScrollReset;
+    private readonly MpMatch?[] _mpcSubFor = new MpMatch?[MpcPool];
+    private readonly int[] _mpcSubGen = new int[MpcPool];
+    private readonly string[] _mpcSubText = new string[MpcPool];
 
     private HudElement MpcMatchesBody()
     {
@@ -55,7 +59,14 @@ internal sealed partial class MotionStudio
         var m = MpcRowAt(i);
         if (m == null) return "";
         if (m == _mpcFailFor) return MpcFailSub;
-        return MpcRowDone(i, MpcAddedNoteSec) ? _mpcDoneSub : m.Sub;
+        if (MpcRowDone(i, MpcAddedNoteSec)) return _mpcDoneSub;
+        if (m != _mpcSubFor[i] || _mpcSubGen[i] != _msLangGen)
+        {
+            _mpcSubFor[i] = m;
+            _mpcSubGen[i] = _msLangGen;
+            _mpcSubText[i] = LF("ms.clone.sub", m.ShowId, m.ClassName, Inv(m.Level));
+        }
+        return _mpcSubText[i];
     }
 
     private ColorRgba MpcRowSubColor(int i)
@@ -74,7 +85,7 @@ internal sealed partial class MotionStudio
     private string MpcAddLabel(int i)
     {
         var j = _mpCloneJob;
-        return j != null && j.Match == MpcRowAt(i) ? "…" : "Add";
+        return j != null && j.Match == MpcRowAt(i) ? "…" : L("ms.clone.add");
     }
 
     private void MpcAddRow(int i)
@@ -87,8 +98,8 @@ internal sealed partial class MotionStudio
         const float w = MpcAddW - MpPillInset;   // label box: a house pill is label + 24
         return new ConditionalElement(() => MpcCanAdd && MpcRowAt(i) != null,
             new ConditionalElement(() => _mpcOffset + i == 0,
-                PrimaryButton(() => "Add", () => MpcAddRow(i), w),
-                PillButton(() => "Add", MpTileDdFill, MpcTileNeutralText, () => MpcAddRow(i), w)),
+                PrimaryButton(() => L("ms.clone.add"), () => MpcAddRow(i), w),
+                PillButton(() => L("ms.clone.add"), MpTileDdFill, MpcTileNeutralText, () => MpcAddRow(i), w)),
             RecessedButton(() => MpcAddLabel(i), TileColor, w));
     }
 

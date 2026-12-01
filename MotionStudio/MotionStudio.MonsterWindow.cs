@@ -1,5 +1,4 @@
 using System;
-using System.Globalization;
 using Stellar.Abstractions.Domain;
 using Stellar.Abstractions.Services;
 
@@ -9,7 +8,7 @@ namespace Stellar.PhotoStudio;
 // (_scratch\prototypes\motion-player-add-monster.html). Built like the Clone player window (.CloneWindow.cs): 400 px,
 // opened from the STAGE "Add monster…" pill centred on the Motion Player and in front (WindowCenterer.OpenCentred):
 //   ToolHeader  40 px accent tile + pre-drawn diamond glyph (tools/icons/gen-monster-icon.py), "Add monster", status
-//               "855 monsters · N tried" / "✓ Added <name> as Copy N" green ~3 s / "Stage is full (20) · remove a copy first"
+//               "855 monsters · N tried" / "Added <name> as Copy N" green ~3 s / "Stage is full (20) · remove a copy first"
 //   SEARCH      "only you see the monster": text input (placeholder "monster name", filters as you type), chips All /
 //               Dances, right muted "N match" (search or Dances on) / "855 monsters"; 3rd row "Beasts" · segmented
 //               [Stand up | Four legs] · round "?" (addendum BEAST POSE SWITCH, prototype motion-player-beast-toggle.html)
@@ -19,23 +18,25 @@ namespace Stellar.PhotoStudio;
 // Performance: no per-frame work. The status line is rebuilt by the 4 Hz probe poll only while the window is shown and
 // only when what it shows changes; counts are rebuilt on filter change; every Func returns cached strings. The list is
 // built once, lazily, on the first open (.MonsterList.cs).
+// Localized (ms.mon.*): feedback keeps WHAT happened (body, slot, kind of failure); composed lines are rebuilt when that
+// changes or the language does (_msLangGen, checked by the 4 Hz MpmUiTick). Chips use catalog keys (MpmKeyChip).
 internal sealed partial class MotionStudio
 {
     private const float MpmW = 400f;
     private const float MpmInnerW = MpmW - 24f - 20f;   // 356: window − 2×12 GlassMenu body inset − 2×10 SectionPanel padding
-    private const float MpmAddW = 58f, MpmChipAllW = 60f, MpmChipDancesW = 84f;
+    // Widened for translations (th / fil / id run ~1.3–1.6× English): Add 58 → 72 ("Tambah", "Idagdag" ≈ 50 px of bold 13
+    // + 24), All 60 → 64 ("Semua", "Lahat"), Dances 84 → 96 ("Bisa menari", "Sumasayaw"). Chip labels also ellipsize.
+    private const float MpmAddW = 72f, MpmChipAllW = 64f, MpmChipDancesW = 96f;
     private const float MpmAddedFlashSec = 1f, MpmAddedNoteSec = 3f;
 
     // SEARCH 3rd row (addendum BEAST POSE SWITCH): "Beasts" · [Stand up | Four legs] · gap · "?". Drives the SAME
     // persisted setting as the `mpbeast` probe (MpBeastSet, .Beast.cs); applies at the next Play all.
-    // Options 84 px outer each like the prototype (66 label box + 2 × SegPadX) → track 174.
-    private const float MpmBeastLabelW = 52f;
+    // Options 94 px outer each (76 label box + 2 × SegPadX; the prototype's 66 fits English only — "Empat kaki",
+    // "Apat na paa" need ~75) → track 194. Label 52 → 64 ("Binatang", "สัตว์ร้าย"). 64 + 194 + 24 + gaps fits 356.
+    private const float MpmBeastLabelW = 64f;
     private const int   MpmBeastHelpId = 4;   // the shared help popover's id (.FixesTip.cs)
-    private static readonly string[] MpmBeastOptions = { "Stand up", "Four legs" };
-    private static readonly float[]  MpmBeastLabelWs = { 66f, 66f };
-    private const string MpmBeastHelp = "Stand up: beasts rise onto their back legs and dance like a person. Four legs: they " +
-                                        "stay on all fours; their back legs follow the dancer's legs, front legs follow the arms. " +
-                                        "Changes apply at the next Play all.";
+    private static readonly string[] MpmBeastOptions = { "ms.mon.beast.stand", "ms.mon.beast.four" };   // catalog keys
+    private static readonly float[]  MpmBeastLabelWs = { 76f, 76f };
 
     private IWindowControl? _mpmWindow;
     private WindowCenterer _mpmCenterer = null!;
@@ -49,19 +50,19 @@ internal sealed partial class MotionStudio
     // Row feedback, keyed by ModelID (a refilter / scroll never moves it to another row).
     private int _mpmDoneFor, _mpmCantFor, _mpmFailFor;
     private float _mpmDoneAt = -100f;
-    private string _mpmDoneSub = "", _mpmDoneNote = "";
+    private string _mpmDoneSub = "", _mpmDoneNote = "", _mpmDoneName = "";
+    private int _mpmDoneSlot, _mpmDoneGen = -1, _mpmCountGen = -1;
+    private bool _mpmCantClassic;               // the red line for _mpmCantFor: classic (non-ECS) model vs no arms / legs
 
-    private const string MpmLoadingNote = "Loading the monster list…";
-    private const string MpmUnavailNote = "The monster list isn't available yet · try again";
-    private const string MpmCantSub     = "Can't dance · it has no arms or legs";
-    private const string MpmClassicSub  = "Can't dance · this monster can't be animated";   // classic (non-ECS) model
-    private string _mpmCantSub = MpmCantSub;    // the red line's wording for _mpmCantFor
-    private const string MpmFailSub     = "Couldn't load this monster · try again";
+    private string MpmLoadingNote => L("ms.mon.loadingList");
+    private string MpmUnavailNote => L("ms.mon.unavailable");
+    private string MpmCantSubText => L(_mpmCantClassic ? "ms.mon.cantClassic" : "ms.mon.cantSub");
+    private string MpmFailSub => L("ms.mon.failSub");
 
     private void InitMpMonster()
     {
         MpmLoadTags();   // config only — the table walk waits for the first open
-        _mpmWindow = RegisterWindow("photostudio.motionstudio.addmonster", "Add monster", 32, BuildMonsterRoot(), MpmW, MpInWorld);
+        _mpmWindow = RegisterWindow("photostudio.motionstudio.addmonster", _loc.T("ms.mon.title"), 32, BuildMonsterRoot(), MpmW, MpInWorld);
         _mpmCenterer = new WindowCenterer(_services.Framework, _mpmWindow, WindowCenterer.CentreOf(_mpWindow));
     }
 
@@ -110,15 +111,16 @@ internal sealed partial class MotionStudio
     // The job's answers (.Monster.cs).
     private void MpmAdded(MpmBody b, int slot)
     {
-        string copy = MpSlotNames[slot];
         _mpmDoneFor = b.ModelId;
+        _mpmDoneName = b.Name;
+        _mpmDoneSlot = slot;
         _mpmDoneAt = MpNow;
-        _mpmDoneSub = "✓ Added as " + copy;
-        _mpmDoneNote = $"✓ Added {b.Name} as {copy}";
+        _mpmDoneGen = -1;   // texts built by MpmUiTick
         MpmUiTick();
     }
 
-    private void MpmCantDance(MpmBody b, string sub = MpmCantSub) { _mpmCantFor = b.ModelId; _mpmCantSub = sub; MpmUiTick(); }
+    // classic = a non-ECS model ("can't be animated"), else no arms or legs.
+    private void MpmCantDance(MpmBody b, bool classic = false) { _mpmCantFor = b.ModelId; _mpmCantClassic = classic; MpmUiTick(); }
 
     private void MpmFailed(MpmBody b) { _mpmFailFor = b.ModelId; MpmUiTick(); }
 
@@ -142,18 +144,31 @@ internal sealed partial class MotionStudio
     // Counts changed (filter / learned tag / build): the SEARCH count and the idle header line.
     private void MpmCountsChanged()
     {
-        var inv = CultureInfo.InvariantCulture;
-        int total = _mpmAll?.Count ?? 0;
-        string monsters = total.ToString(inv) + (total == 1 ? " monster" : " monsters");
-        bool filtered = _mpmQuery.Trim().Length > 0 || _mpmDancesOnly;
-        _mpmCountText = _mpmAll == null ? "" : filtered ? _mpmView.Count.ToString(inv) + " match" : monsters;
-        _mpmIdleNote = monsters + " · " + _mpmTried.ToString(inv) + " tried";
+        MpmBuildCounts();
         MpmUiTick();
+    }
+
+    private void MpmBuildCounts()
+    {
+        _mpmCountGen = _msLangGen;
+        int total = _mpmAll?.Count ?? 0;
+        string monsters = total == 1 ? LF("ms.mon.count1", Inv(total)) : LF("ms.mon.countN", Inv(total));
+        bool filtered = _mpmQuery.Trim().Length > 0 || _mpmDancesOnly;
+        _mpmCountText = _mpmAll == null ? "" : filtered ? LF("ms.mon.matches", Inv(_mpmView.Count)) : monsters;
+        _mpmIdleNote = LF("ms.mon.idle", monsters, Inv(_mpmTried));
     }
 
     // ── 4 Hz while shown (and on every state change): the header line ────────────────────────────────────────────
     private void MpmUiTick()
     {
+        if (_mpmCountGen != _msLangGen) MpmBuildCounts();   // a language switch (cold)
+        if (_mpmDoneFor != 0 && _mpmDoneGen != _msLangGen)
+        {
+            _mpmDoneGen = _msLangGen;
+            string copy = MpSlotName(_mpmDoneSlot);
+            _mpmDoneSub = LF("ms.mon.addedAs", copy);
+            _mpmDoneNote = LF("ms.mon.added", _mpmDoneName, copy);
+        }
         string s;
         int tone = 0;
         if (_mpmAll == null) { s = _mpmBuildFailed ? MpmUnavailNote : MpmLoadingNote; tone = _mpmBuildFailed ? 2 : 0; }
@@ -186,28 +201,40 @@ internal sealed partial class MotionStudio
     // Fixed height in every state: the MONSTERS list and its message box are the same height.
     private HudElement BuildMonsterRoot() => new ColumnElement(new HudElement[]
     {
-        ToolHeader(AccentIconBox(MpmIconPng, ToolIconSize, ToolGlyphSize), "Add monster",
+        ToolHeader(AccentIconBox(MpmIconPng, ToolIconSize, ToolGlyphSize), () => L("ms.mon.title"),
             new TextElement(() => _mpmStatus, Color: () => MpmStatusColor(), NoWrap: true) { Ellipsize = true }),
-        SectionPanel(() => "Search", () => "only you see the monster",
+        SectionPanel(() => L("ms.mon.search"), () => L("ms.mon.searchHint"),
             new RowElement(new HudElement[]
             {
                 new CellElement(new InputElement(() => _mpmQuery, MpmSetQuery, MpmInnerW, MpmSetQuery)
-                    { SingleLine = true, AutoFocus = true, Placeholder = () => "monster name" }, Width: MpmInnerW),
+                    { SingleLine = true, AutoFocus = true, Placeholder = () => L("ms.mon.placeholder") }, Width: MpmInnerW),
             }, Gap: 0.01f),
             new RowElement(new HudElement[]
             {
-                TabChip("All", MpmChipAllW, () => !_mpmDancesOnly, () => MpmSetDances(false)),
-                TabChip("Dances", MpmChipDancesW, () => _mpmDancesOnly, () => MpmSetDances(true)),
+                MpmKeyChip("ms.mon.all", MpmChipAllW, () => !_mpmDancesOnly, () => MpmSetDances(false)),
+                MpmKeyChip("ms.mon.dances", MpmChipDancesW, () => _mpmDancesOnly, () => MpmSetDances(true)),
                 new SpacerElement(0f),   // flexible: the count sits at the right edge
                 new TextElement(() => _mpmCountText, Color: () => MutedColor(), NoWrap: true),
             }, Gap: MpRowGap),
             new RowElement(new HudElement[]
             {
-                new CellElement(new TextElement(() => "Beasts", Color: () => MutedColor(), NoWrap: true), Width: MpmBeastLabelW),
+                new CellElement(new TextElement(() => L("ms.mon.beast.label"), Color: () => MutedColor(), NoWrap: true)
+                    { Ellipsize = true }, Width: MpmBeastLabelW),
                 Segmented(MpmBeastOptions, MpmBeastLabelWs, () => _mpBeastFour ? 1 : 0, k => MpBeastSet(k == 1)),
                 new SpacerElement(0f),   // flexible: the "?" sits at the right edge
-                MpfHelpButton(MpmBeastHelpId, "Beasts", "SEARCH · HELP", MpmBeastHelp),   // MotionStudio.FixesTip.cs
+                MpfHelpButton(MpmBeastHelpId, "ms.mon.beast.label", "ms.mon.beast.helpSub", "ms.mon.beast.help"),   // .FixesTip.cs
             }, Gap: MpRowGap)),
-        SectionPanel(() => "Monsters", () => "green = dances well", MpmListBody()),   // MotionStudio.MonsterRows.cs
+        SectionPanel(() => L("ms.mon.monsters"), () => L("ms.mon.monstersHint"), MpmListBody()),   // MotionStudio.MonsterRows.cs
     }, Gap: 8f);
+
+    // TabChip (Style.cs) with a catalog KEY: the label is resolved at draw time (live language switch) and ellipsized in
+    // its fixed cell. Same two-pill on/off swap and colours as TabChip.
+    private HudElement MpmKeyChip(string key, float width, Func<bool> on, Action onClick) => new ConditionalElement(on,
+        ChipPill(new TextElement(() => L(key), Align: TextAlign.Center, NoWrap: true,
+                     Color: () => EnsureContrast(Menu.MenuAccent, Over(Menu.MenuAccent with { A = 0.25f }, PanelColor()), 3f))
+                 { Bold = true, CenterCaps = true, Ellipsize = true },
+                 () => Over(Menu.MenuAccent with { A = 0.25f }, PanelColor()), width, onClick),
+        ChipPill(new TextElement(() => L(key), Color: () => MutedColor(), Align: TextAlign.Center, NoWrap: true)
+                 { CenterCaps = true, Ellipsize = true },
+                 () => MutedColor() with { A = 0.15f }, width, onClick));
 }

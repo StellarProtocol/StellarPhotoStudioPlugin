@@ -111,7 +111,7 @@ internal sealed partial class MotionStudio
         if (body != null)
         {
             MpmLearn(body.ModelId, MpmTag.Cant);       // .MonsterList.cs: saved like any other Can't dance verdict
-            MpmCantDance(body, MpmClassicSub);
+            MpmCantDance(body, classic: true);
         }
         return true;
     }

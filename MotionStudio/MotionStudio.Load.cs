@@ -93,7 +93,7 @@ internal sealed partial class MotionStudio
     private bool MpBeginLoad()
     {
         var rig = ApRigBlobCopy(clone: false, out _);
-        if (rig == null || rig.Length < 16) { MpFail("Couldn't read your character · try again in a moment"); return false; }
+        if (rig == null || rig.Length < 16) { MpFail("ms.err.rig"); return false; }
         _mpRig = rig;
         _mpRigHash = Convert.ToHexString(rig, 0, 16);
         MpCollectRigs();        // before any key: each dancer's own rig hash is part of it (MotionStudio.Rigs.cs)
@@ -120,7 +120,7 @@ internal sealed partial class MotionStudio
             }
             d.Need = n;
         }
-        if (_mpNeeds.Count == 0) { MpFail("Pick a motion for someone first"); return false; }
+        if (_mpNeeds.Count == 0) { MpFail("ms.err.noDance"); return false; }
         MpTrimCache();
         _mpState = MpState.Loading;
         MpStageLog($"load: {_mpNeeds.Count} distinct motion part(s), {MpNeedsDone()} cached");
@@ -187,7 +187,7 @@ internal sealed partial class MotionStudio
     {
         MpClearNeeds();
         _mpState = MpState.Idle;
-        MpFail($"Couldn't read {name} · it isn't a motion file");
+        MpFail("ms.err.badFile", name);
     }
 
     private void MpCancel()
@@ -228,7 +228,8 @@ internal sealed partial class MotionStudio
 
     private string MpRowProg(int slot) => MpRowProgKey(slot) switch
     {
-        MpProgBlank => "", MpProgWaiting => "waiting", MpProgReady => "ready", var p => MpPctText[Math.Clamp(p, 0, 100)],
+        MpProgBlank => "", MpProgWaiting => L("ms.prog.waiting"), MpProgReady => L("ms.prog.ready"),
+        var p => MpPctText[Math.Clamp(p, 0, 100)],
     };
 
     private ColorRgba MpRowProgColor(int slot) => MpRowProgKey(slot) == MpProgReady ? StatusOn : MutedColor();

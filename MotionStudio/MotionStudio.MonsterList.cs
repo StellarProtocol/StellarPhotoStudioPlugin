@@ -38,7 +38,7 @@ internal sealed partial class MotionStudio
     {
         public int ModelId;
         public string Name = "";
-        public string Sub = "";              // "Body 1001 · 6 names ·" (built once; the tag follows it)
+        // (the row sub-line "Body 1001 · 6 names ·" is localized per pool slot: MotionStudio.MonsterRows.cs MpmRowSub)
         public string[] Names = Array.Empty<string>();
     }
 
@@ -249,7 +249,6 @@ internal sealed partial class MotionStudio
 
         public List<MpmBody> Finish()
         {
-            var inv = CultureInfo.InvariantCulture;
             var list = new List<MpmBody>(Groups.Count);
             foreach (var kv in Groups)
             {
@@ -263,8 +262,7 @@ internal sealed partial class MotionStudio
                     if (nv.Value.Count > bestN || (nv.Value.Count == bestN && nv.Value.MinId < bestId))
                     { best = nv.Key; bestN = nv.Value.Count; bestId = nv.Value.MinId; }
                 }
-                string sub = "Body " + kv.Key.ToString(inv) + (names.Length > 1 ? " · " + names.Length.ToString(inv) + " names" : "") + " ·";
-                list.Add(new MpmBody { ModelId = kv.Key, Name = best, Names = names, Sub = sub });
+                list.Add(new MpmBody { ModelId = kv.Key, Name = best, Names = names });
             }
             list.Sort((a, b) =>
             {

@@ -69,12 +69,16 @@ internal sealed partial class MotionStudio
     // Read once per resource and kept: ImageElement Funcs are polled. A missing resource caches null.
     private static readonly Dictionary<string, byte[]?> _pngCache = new();
 
-    private static byte[]? CachedPng(string file)
+    private static byte[]? CachedPng(string file) => CachedRes("Stellar.PhotoStudio.motion." + file);
+
+    // Any embedded resource by its full logical name (Photo Studio's own icons: "Stellar.PhotoStudio.icons.<size>.<name>.png").
+    private static byte[]? CachedRes(string name)
     {
+        var file = name;
         if (_pngCache.TryGetValue(file, out var png)) return png;
         try
         {
-            using var s = typeof(MotionStudio).Assembly.GetManifestResourceStream("Stellar.PhotoStudio.motion." + file);
+            using var s = typeof(MotionStudio).Assembly.GetManifestResourceStream(name);
             if (s != null) { using var ms = new System.IO.MemoryStream(); s.CopyTo(ms); png = ms.ToArray(); }
         }
         catch { png = null; }
@@ -142,7 +146,8 @@ internal sealed partial class MotionStudio
         {
             new SpacerElement(PillPadX, PillStrutHeight),
             new TextElement(label, Color: () => text(), Width: width, Align: TextAlign.Center, NoWrap: true,
-                FontSize: 13) { Bold = true, CenterCaps = true },   // cap-height centring (fw 2.33, house rule 9)
+                FontSize: 13) { Bold = true, CenterCaps = true, Ellipsize = width > 0f },   // cap-height centring (fw 2.33,
+                // house rule 9); a fixed label box cuts a long translation with "…" instead of overflowing the pill
             new SpacerElement(PillPadX, PillStrutHeight),
         }, Gap: 0.01f, Justify: RowJustify.Center);
 
@@ -209,7 +214,7 @@ internal sealed partial class MotionStudio
         if (caption != null || hint != null)
             items.Add(new RowElement(new HudElement[]
             {
-                new TextElement(() => caption?.Invoke().ToUpperInvariant() ?? "",
+                new TextElement(() => caption == null ? "" : MsUpper(caption()),
                     Color: () => MutedColor(), NoWrap: true, FontSize: 12) { Bold = true },
                 new SpacerElement(0f),   // flexible: pushes the hint to the right edge
                 new TextElement(() => hint?.Invoke() ?? "", Color: () => MutedColor(), NoWrap: true),
@@ -221,18 +226,31 @@ internal sealed partial class MotionStudio
         };
     }
 
+    // UPPERCASE captions without a per-refresh allocation: cached per source string (catalog strings are stable
+    // instances, and the set is small — one per caption per language).
+    private readonly Dictionary<string, string> _msUpper = new(StringComparer.Ordinal);
+
+    private string MsUpper(string s)
+    {
+        if (!_msUpper.TryGetValue(s, out var u)) _msUpper[s] = u = s.ToUpperInvariant();
+        return u;
+    }
+
     // ── tab chip ──────────────────────────────────────────────────────────────────────────────────────────────────
     // A clickable chip: on = bold accent text on a 25% accent pill (live theme accent), off = muted on a faint muted pill.
     // Two complete pills swapped by a Conditional; each in a fixed-width cell with a height strut so on/off are the same
     // size (bold is taller). Bare selectable = click target with no tint/padding of its own, so geometry is the chip's.
     private const float ChipStrutHeight = 22f;   // + 2×1 padding = 24
 
-    private HudElement TabChip(string label, float width, Func<bool> on, Action onClick) => new ConditionalElement(on,
-        ChipPill(new TextElement(() => label, Align: TextAlign.Center, NoWrap: true,
+    // labelKey = a catalog key, resolved at draw time (a language switch relabels it; the fixed width is sized for the
+    // longest locale and the label ellipsizes past it).
+    private HudElement TabChip(string labelKey, float width, Func<bool> on, Action onClick) => new ConditionalElement(on,
+        ChipPill(new TextElement(() => L(labelKey), Align: TextAlign.Center, NoWrap: true,
                      Color: () => EnsureContrast(Menu.MenuAccent, Over(Menu.MenuAccent with { A = 0.25f }, PanelColor()), 3f))
-                 { Bold = true, CenterCaps = true },
+                 { Bold = true, CenterCaps = true, Ellipsize = true },
                  () => Over(Menu.MenuAccent with { A = 0.25f }, PanelColor()), width, onClick),
-        ChipPill(new TextElement(() => label, Color: () => MutedColor(), Align: TextAlign.Center, NoWrap: true) { CenterCaps = true },
+        ChipPill(new TextElement(() => L(labelKey), Color: () => MutedColor(), Align: TextAlign.Center, NoWrap: true)
+                     { CenterCaps = true, Ellipsize = true },
                  () => MutedColor() with { A = 0.15f }, width, onClick));
 
     private static HudElement ChipPill(TextElement text, Func<ColorRgba> fill, float width, Action onClick) =>

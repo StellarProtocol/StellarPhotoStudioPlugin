@@ -5,7 +5,7 @@ namespace Stellar.PhotoStudio;
 
 // "Add monster" MONSTERS panel (MotionStudio.MonsterWindow.cs): a VirtualList of 40 px tiles + 2 px gap, 5 rows of
 // height (208), scrolling past 5 — the Clone player MATCHES list (.CloneRows.cs) without the avatar. Row = bold name (most
-// common MonsterTable Name of the body) over a muted "Body <ModelID> · N names ·" + the tag (weighted cell) and a 58 px
+// common MonsterTable Name of the body) over a muted "Body <ModelID> · N names ·" + the tag (weighted cell) and a 72 px
 // "Add" pill (first row Primary, the rest Neutral on the tile).
 // Tag (house tag chip like Death Recap's, 16 px, bold 11 on an ~15 % wash): Dances (green) / Beast · stands up | four legs
 // (amber, follows the SEARCH Beasts switch — addendum BEAST POSE SWITCH) /
@@ -14,10 +14,11 @@ namespace Stellar.PhotoStudio;
 // swapped by a Conditional).
 // The pill turns recessed "…" on the row being added and recessed "Add" everywhere while an add runs, the stage is full or
 // the group loads, and on Can't dance rows always. Feedback by ModelID (a refilter or a scroll never moves it): added →
-// tile green ~1 s and the sub-line "✓ Added as Copy N" ~3 s; can't dance → red "Can't dance · it has no arms or legs";
+// tile green ~1 s and the sub-line "Added as Copy N" ~3 s; can't dance → red "Can't dance · it has no arms or legs";
 // load failed → red "Couldn't load this monster · try again" (both until the next add / search / chip change).
 // With no rows the panel shows one centred muted line in a box of the list's height, so the window never changes size.
-// Pooled rows read cached strings only.
+// Pooled rows read cached strings only: the localized "Body <id> · N names ·" (ms.mon.sub / ms.mon.subN) is cached per
+// pool slot by (body, language); tag texts are single catalog lookups.
 internal sealed partial class MotionStudio
 {
     private const float MpmRowH = 40f, MpmRowGap = 2f, MpmRowPitch = MpmRowH + MpmRowGap;
@@ -27,6 +28,9 @@ internal sealed partial class MotionStudio
 
     private int _mpmOffset;
     private bool _mpmScrollReset;
+    private readonly MpmBody?[] _mpmSubFor = new MpmBody?[MpmPool];
+    private readonly int[] _mpmSubGen = new int[MpmPool];
+    private readonly string[] _mpmSubText = new string[MpmPool];
 
     private HudElement MpmListBody()
     {
@@ -47,8 +51,8 @@ internal sealed partial class MotionStudio
     private string MpmEmptyMsg()
     {
         if (_mpmAll == null) return _mpmBuildFailed ? MpmUnavailNote : MpmLoadingNote;
-        if (_mpmDancesOnly && _mpmQuery.Trim().Length == 0) return "No monster tried yet dances · Add one to find out";
-        return "No monster matches";
+        if (_mpmDancesOnly && _mpmQuery.Trim().Length == 0) return L("ms.mon.noneDances");
+        return L("ms.mon.noMatch");
     }
 
     private MpmBody? MpmRowAt(int i)
@@ -60,7 +64,7 @@ internal sealed partial class MotionStudio
     private bool MpmRowDone(int i, float within) =>
         MpmRowAt(i) is { } b && b.ModelId == _mpmDoneFor && MpNow - _mpmDoneAt < within;
 
-    // 0 = Body line + tag · 1 = "✓ Added as Copy N" (green) · 2 = can't dance (red) · 3 = load failed (red)
+    // 0 = Body line + tag · 1 = "Added as Copy N" (green) · 2 = can't dance (red) · 3 = load failed (red)
     private int MpmRowNote(int i)
     {
         if (MpmRowAt(i) is not { } b) return 0;
@@ -69,7 +73,7 @@ internal sealed partial class MotionStudio
         return MpmRowDone(i, MpmAddedNoteSec) ? 1 : 0;
     }
 
-    private string MpmRowNoteText(int i) => MpmRowNote(i) switch { 1 => _mpmDoneSub, 2 => _mpmCantSub, 3 => MpmFailSub, _ => "" };
+    private string MpmRowNoteText(int i) => MpmRowNote(i) switch { 1 => _mpmDoneSub, 2 => MpmCantSubText, 3 => MpmFailSub, _ => "" };
 
     private ColorRgba MpmRowNoteColor(int i) => MpmRowNote(i) == 1 ? StatusOn : ErrorText;
 
@@ -80,7 +84,9 @@ internal sealed partial class MotionStudio
 
     private string MpmTagText(int i) => MpmRowTag(i) switch
     {
-        MpmTag.Dances => "Dances", MpmTag.Beast => _mpBeastFour ? "Beast · four legs" : "Beast · stands up", MpmTag.Partly => "Moves partly", MpmTag.Cant => "Can't dance", _ => "",
+        MpmTag.Dances => L("ms.mon.tag.dances"),
+        MpmTag.Beast => L(_mpBeastFour ? "ms.mon.tag.beastFour" : "ms.mon.tag.beastStand"),
+        MpmTag.Partly => L("ms.mon.tag.partly"), MpmTag.Cant => L("ms.mon.tag.cant"), _ => "",
     };
 
     private ColorRgba MpmTagHue(int i) => MpmRowTag(i) switch
@@ -104,6 +110,18 @@ internal sealed partial class MotionStudio
         FillColorFn = () => MpmTagFill(i), CornerRadius = RoundRadius(MpmTagH), PaddingX = 7f, PaddingY = 0f,
     };
 
+    private string MpmRowSub(int i)
+    {
+        if (MpmRowAt(i) is not { } b) return "";
+        if (b != _mpmSubFor[i] || _mpmSubGen[i] != _msLangGen)
+        {
+            _mpmSubFor[i] = b;
+            _mpmSubGen[i] = _msLangGen;
+            _mpmSubText[i] = b.Names.Length > 1 ? LF("ms.mon.subN", Inv(b.ModelId), Inv(b.Names.Length)) : LF("ms.mon.sub", Inv(b.ModelId));
+        }
+        return _mpmSubText[i];
+    }
+
     // "Body 1001 · 6 names ·" + tag (or "not tried yet"), or a one-line note in its place. Fixed 16 px either way.
     private HudElement MpmSubLine(int i) => new RowElement(new HudElement[]
     {
@@ -111,10 +129,10 @@ internal sealed partial class MotionStudio
         new ConditionalElement(() => MpmRowNote(i) == 0,
             new RowElement(new HudElement[]
             {
-                new TextElement(() => MpmRowAt(i)?.Sub ?? "", Color: () => MutedColor(), NoWrap: true, FontSize: 11),
+                new TextElement(() => MpmRowSub(i), Color: () => MutedColor(), NoWrap: true, FontSize: 11),
                 new ConditionalElement(() => MpmRowTag(i) != MpmTag.Unknown,
                     MpmTagChip(i),
-                    new TextElement(() => "not tried yet", Color: () => MutedColor(), NoWrap: true, FontSize: 11)),
+                    new TextElement(() => L("ms.mon.tag.untried"), Color: () => MutedColor(), NoWrap: true, FontSize: 11)),
             }, Gap: 4f),
             new TextElement(() => MpmRowNoteText(i), Color: () => MpmRowNoteColor(i), NoWrap: true, FontSize: 11) { Ellipsize = true }),
     }, Gap: 0.01f);
@@ -122,7 +140,7 @@ internal sealed partial class MotionStudio
     private ColorRgba MpmTileNeutralText() => EnsureContrast(TextColor(), MpTileDdFill(), PillMinContrast);
 
     private string MpmAddLabel(int i) =>
-        MpMonBusy && _mpMon?.Body is { } b && MpmRowAt(i) is { } r && b.ModelId == r.ModelId ? "…" : "Add";
+        MpMonBusy && _mpMon?.Body is { } b && MpmRowAt(i) is { } r && b.ModelId == r.ModelId ? "…" : L("ms.mon.add");
 
     private void MpmAddRow(int i)
     {
@@ -134,8 +152,8 @@ internal sealed partial class MotionStudio
         const float w = MpmAddW - MpPillInset;   // label box: a house pill is label + 24
         return new ConditionalElement(() => MpmCanAdd && MpmRowAt(i) != null && MpmRowTag(i) != MpmTag.Cant,
             new ConditionalElement(() => _mpmOffset + i == 0,
-                PrimaryButton(() => "Add", () => MpmAddRow(i), w),
-                PillButton(() => "Add", MpTileDdFill, MpmTileNeutralText, () => MpmAddRow(i), w)),
+                PrimaryButton(() => L("ms.mon.add"), () => MpmAddRow(i), w),
+                PillButton(() => L("ms.mon.add"), MpTileDdFill, MpmTileNeutralText, () => MpmAddRow(i), w)),
             RecessedButton(() => MpmAddLabel(i), TileColor, w));
     }
 

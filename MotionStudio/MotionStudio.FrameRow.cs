@@ -5,8 +5,8 @@ using Stellar.Abstractions.Services;
 
 namespace Stellar.PhotoStudio;
 
-// Motion Studio — PLAY row 4 (approved addendum EXACT FRAME row + FREEZE/RESUME toggle, 2026-11-19):
-//   [‹ 28] [frame box 70] [› 28] muted "f · 30 fps" (or "f · 60 fps") … right-aligned ONE 120 px toggle pill:
+// Motion Studio — PLAY row 3 (approved addendum EXACT FRAME row + FREEZE/RESUME toggle, 2026-11-19; redesign §1):
+//   [‹ 28] [frame box 70] [› 28] muted "frame" (+ " · 60 fps" for a 60 FPS file) … right-aligned ONE 120 px toggle pill:
 //   "Freeze here" (Neutral) while playing / "Resume" (Primary) while frozen / recessed "Freeze here" with no group.
 // It replaced the old [Freeze here][Resume] pair: same 28 px row, so the window keeps its height.
 //
@@ -84,7 +84,20 @@ internal sealed partial class MotionStudio
         if (next != cur) MpFreezeAt(next / (float)_mpGroupFps);
     }
 
-    private string MpFrameFpsText() => MpBoxFps == 60 ? "f · 60 fps" : "f · 30 fps";
+    // "frame" / "frame · 60 fps" — two cached strings per language.
+    private string _msFrameText = "", _msFrameText60 = "";
+    private int _msFrameGen = int.MinValue;
+
+    private string MpFrameFpsText()
+    {
+        if (_msFrameGen != _msLangGen)
+        {
+            _msFrameGen = _msLangGen;
+            _msFrameText = L("ms.frame");
+            _msFrameText60 = _msFrameText + " · " + L("ms.frame.fps60");
+        }
+        return MpBoxFps == 60 ? _msFrameText60 : _msFrameText;
+    }
 
     // ── layout ────────────────────────────────────────────────────────────────────────────────────────────────────
     private HudElement MpFrameRow()
@@ -96,12 +109,12 @@ internal sealed partial class MotionStudio
             new CellElement(new InputElement(MpFrameBoxGet, MpFrameBoxSubmit, MpFrBoxW, MpFrameBoxChange)
                 { SingleLine = true, Locked = () => !MpGroupActive }, Width: MpFrBoxW),
             MpFrameStepBtn(1, "›", +1),
-            new TextElement(MpFrameFpsText, Color: () => MutedColor(), NoWrap: true),
+            new TextElement(MpFrameFpsText, Color: () => MutedColor(), NoWrap: true) { Ellipsize = true },
             new SpacerElement(0f),   // flexible: pushes the toggle pill to the right edge
             MpPillCell(new ConditionalElement(() => _mpState == MpState.Frozen,
-                PrimaryButton(() => "Resume", MpResume, tw),
-                PillOrRecessed(() => MpGroupActive, NeutralButton(() => "Freeze here", MpFreeze, tw),
-                    () => "Freeze here", PanelColor, tw)), MpFrToggleW),
+                PrimaryButton(() => L("ms.play.resume"), MpResume, tw),
+                PillOrRecessed(() => MpGroupActive, NeutralButton(() => L("ms.play.freeze"), MpFreeze, tw),
+                    () => L("ms.play.freeze"), PanelColor, tw)), MpFrToggleW),
         }, Gap: MpRowGap);
     }
 

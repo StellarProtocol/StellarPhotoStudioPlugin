@@ -67,14 +67,14 @@ internal sealed partial class MotionStudio
     // A chip while `enabled`, else the same chip LOCKED ON: TabChip's ON look (accent label on the accent tint, same
     // 64 × 24) without the SelectableElement, so it neither hovers nor clicks. Only shown while the other chip is off,
     // i.e. while this one is necessarily on.
-    private HudElement MpChipIf(Func<bool> enabled, string label, float width, Func<bool> on, Action onClick) =>
-        new ConditionalElement(enabled, TabChip(label, width, on, onClick), MpLockedOnChip(label, width));
+    private HudElement MpChipIf(Func<bool> enabled, string labelKey, float width, Func<bool> on, Action onClick) =>
+        new ConditionalElement(enabled, TabChip(labelKey, width, on, onClick), MpLockedOnChip(labelKey, width));
 
-    private HudElement MpLockedOnChip(string label, float width) => new CellElement(
+    private HudElement MpLockedOnChip(string labelKey, float width) => new CellElement(
         new BubbleElement(new RowElement(new HudElement[]
             {
                 new SpacerElement(0f, ChipStrutHeight),
-                new TextElement(() => label, Align: TextAlign.Center, NoWrap: true,
+                new TextElement(() => L(labelKey), Align: TextAlign.Center, NoWrap: true,
                         Color: () => EnsureContrast(Menu.MenuAccent, Over(Menu.MenuAccent with { A = 0.25f }, PanelColor()), 3f))
                     { Bold = true, CenterCaps = true },
             }, Gap: 0.01f, Justify: RowJustify.Center))

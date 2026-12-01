@@ -10,7 +10,8 @@ namespace Stellar.PhotoStudio;
 //   selected = accent fill + bold label (white, pushed to 4.5:1 on the accent like the Primary pill)
 //   others   = bold MUTED label (pushed to ≥ 3:1 on the track), hover = a soft Text@0.08 wash in the pill's shape.
 // Every option's label box is FIXED, so changing the selection never moves anything. All labels are bold 12, so each
-// option is ONE bubble with colour Funcs — no Conditional swap (bold can't toggle live). Labels are constant strings.
+// option is ONE bubble with colour Funcs — no Conditional swap (bold can't toggle live). Labels are catalog KEYS resolved
+// at draw time, so a language switch relabels live (the label boxes are sized for the longest locale).
 internal sealed partial class MotionStudio
 {
     private const float SegH = 28f, SegTrackInset = 2f, SegGap = 2f, SegPadX = 9f;
@@ -24,11 +25,11 @@ internal sealed partial class MotionStudio
 
     /// <param name="get">The selected index (out of range = nothing selected).</param>
     /// <param name="set">Called with the clicked index (not for the already-selected option).</param>
-    private HudElement Segmented(string[] labels, float[] labelWidths, Func<int> get, Action<int> set)
+    private HudElement Segmented(string[] labelKeys, float[] labelWidths, Func<int> get, Action<int> set)
     {
-        if (labelWidths.Length != labels.Length) throw new ArgumentException("one label width per option", nameof(labelWidths));
-        var options = new HudElement[labels.Length];
-        for (int i = 0; i < options.Length; i++) options[i] = SegmentOption(labels[i], labelWidths[i], i, get, set);
+        if (labelWidths.Length != labelKeys.Length) throw new ArgumentException("one label width per option", nameof(labelWidths));
+        var options = new HudElement[labelKeys.Length];
+        for (int i = 0; i < options.Length; i++) options[i] = SegmentOption(labelKeys[i], labelWidths[i], i, get, set);
         return new BubbleElement(new RowElement(options, Gap: SegGap))
         {
             FillColorFn = () => RecessShade,   // sunken, translucent: fades with the window by itself
@@ -36,7 +37,7 @@ internal sealed partial class MotionStudio
         };
     }
 
-    private HudElement SegmentOption(string label, float labelW, int index, Func<int> get, Action<int> set)
+    private HudElement SegmentOption(string labelKey, float labelW, int index, Func<int> get, Action<int> set)
     {
         var hover = new SegHover();
         bool Selected() => get() == index;
@@ -49,8 +50,8 @@ internal sealed partial class MotionStudio
             new RowElement(new HudElement[]
             {
                 new SpacerElement(SegPadX, SegOptionH),
-                new TextElement(() => label, Color: () => Label(), Width: labelW, Align: TextAlign.Center,
-                    NoWrap: true, FontSize: 12) { Bold = true, CenterCaps = true },
+                new TextElement(() => L(labelKey), Color: () => Label(), Width: labelW, Align: TextAlign.Center,
+                    NoWrap: true, FontSize: 12) { Bold = true, CenterCaps = true, Ellipsize = true },
                 new SpacerElement(SegPadX, SegOptionH),
             }, Gap: 0.01f, Justify: RowJustify.Center),
             OnClick: () => { if (!Selected()) set(index); })
