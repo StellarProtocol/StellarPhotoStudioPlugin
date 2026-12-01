@@ -647,7 +647,7 @@
   "ms.cam.side": "Side",
   "ms.cam.zoom": "Zoom",
   "ms.cam.hideHud": "Hide HUD",
-  "ms.cam.mouse": "mouse locked while on · Esc exits",
+  "ms.cam.mouse": "mouse is locked while on",
   "ms.cam.reset": "Reset",
   "ms.more.cap": "More",
   "ms.more.hint": "only if something looks off",

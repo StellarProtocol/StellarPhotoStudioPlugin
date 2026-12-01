@@ -10,7 +10,7 @@ namespace Stellar.PhotoStudio;
 
 // Motion Studio MMD camera — game-side plumbing (engine: MotionStudio.Camera.cs; KB MMD-Camera.md): binding the
 // ModelTalk setters into compiled delegates, enum-arg calls, the brain blend save / restore, the input ignore, the HUD
-// hide (game HUD + Stellar overlay, one SceneVisibility token) and the [MpCam] report. All cold except the bound
+// hide (game HUD + Stellar HUD windows, one SceneVisibility token) and the [MpCam] report. All cold except the bound
 // delegates, which the frame handler calls.
 internal sealed partial class MotionStudio
 {
@@ -134,11 +134,38 @@ internal sealed partial class MotionStudio
 
     // Hide HUD = ONE framework SceneVisibility token: GameHud (ZUiRoot.SetUIInvisible, the whole game UI root — a superset
     // of the Lua Z.UIMgr:HideAllActiveViews() this used before, and re-asserted by the framework after a cutscene / UI
-    // rebuild) + StellarOverlay (every Stellar window and overlay, this plugin's own included — Esc is the way back,
-    // MpCamFrame). Nameplates are NOT hidden: the dancers are players / copies. Tokens are ref-counted per layer, so a
-    // Photo Studio Hide All held at the same time keeps its layers hidden when this one is released (and vice versa).
-    private const VisibilityLayers MpCamHudLayers = VisibilityLayers.GameHud | VisibilityLayers.StellarOverlay;
+    // rebuild) + StellarHud (fw 2.38.0+: only Stellar windows of the HUD category; Tools windows such as this one stay
+    // up, so the player always has Stop / the chip — no Esc way-out needed, and Esc would open the game menu anyway).
+    // NOT StellarOverlay: that hides every Stellar window, this one included. Nameplates are NOT hidden: the dancers
+    // are players / copies. Tokens are ref-counted per layer, so a Photo Studio Hide All held at the same time keeps
+    // its layers hidden when this one is released (and vice versa).
+    // fw 2.38.0 VisibilityLayers.StellarHud; replace with the enum member when the SDK is bumped
+    private const VisibilityLayers MsStellarHud = (VisibilityLayers)2097152;
     private IDisposable? _mpCamHudToken;
+    private VisibilityLayers _mpCamHudLayers;   // resolved once (MpCamHudLayers)
+
+    // GameHud, plus StellarHud only when the RUNNING framework is >= 2.38.0. FrameworkVersion.Value is a `const`, so
+    // reading it directly would bake in the SDK's 2.37.0; reflection's GetRawConstantValue reads the loaded framework
+    // assembly's metadata instead. (On 2.37 the unknown bit would be harmless anyway — SceneVisibilityService only ORs
+    // it into the request and GameVisibilityBackend steps named layers only — but gating keeps the request honest.)
+    private VisibilityLayers MpCamHudLayers
+    {
+        get
+        {
+            if (_mpCamHudLayers != VisibilityLayers.None) return _mpCamHudLayers;
+            var layers = VisibilityLayers.GameHud;
+            try
+            {
+                var raw = typeof(FrameworkVersion).GetField(nameof(FrameworkVersion.Value),
+                    BindingFlags.Public | BindingFlags.Static)?.GetRawConstantValue() as string;
+                var core = raw?.Split('-', '+')[0];
+                if (Version.TryParse(core, out var v) && v >= new Version(2, 38, 0)) layers |= MsStellarHud;
+                _services.Log.Info($"[MpCam] Hide HUD layers: {layers} (framework {raw ?? "?"})");
+            }
+            catch (Exception ex) { _services.Log.Warning($"[MpCam] framework version read: {ApMsg(ex)}"); }
+            return _mpCamHudLayers = layers;
+        }
+    }
 
     private void MpCamHud(bool hide)
     {

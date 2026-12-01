@@ -57,7 +57,6 @@ internal sealed partial class MotionStudio
     private int _mpCamFps = 30;                            // the camera file's frame rate (MpCamFpsRefresh)
     private double _mpCamSx = -1, _mpCamSy = -1, _mpCamSz = -1;   // `mpcam sign`
     private bool _mpCamHudHide, _mpCamHudHidden, _mpCamInput, _mpCamMaskKeep = true;
-    private bool _mpCamEscDown;                            // Esc level last frame (edge = exit; MpCamFrame)
 
     // Stage anchor (Play all).
     private bool _mpCamHaveAnchor;
@@ -177,7 +176,6 @@ internal sealed partial class MotionStudio
             _mpCamInput = MpCamInputIgnore(true);
             if (_mpCamHudHide) MpCamHud(hide: true);
             _mpCamHaveSet = false;
-            _mpCamEscDown = true;   // an Esc still held from before camera-on is not a press
             _mpCamLateFrame = -10;
             MpCamResetReport();
             // Per-frame Update only where Update drives the camera (modeltalk, or no LateUpdate hook); with the hook the
@@ -271,13 +269,6 @@ internal sealed partial class MotionStudio
     private void MpCamFrame(float dt)
     {
         if (!_mpCamOn) return;
-        // Esc = the way out: Hide HUD also hides every Stellar window (this one included) and the mouse is locked, so a
-        // looping song would otherwise strand the player. Releases the camera + HUD (off for this group, like any exit;
-        // the next Play all re-engages it) and brings back the window Play all hid. Level edge, not GetKeyDown: this
-        // handler may not run every frame.
-        bool esc = Input.GetKey(KeyCode.Escape);
-        if (esc && !_mpCamEscDown) { _mpCamEscDown = true; MpCamExit("Esc", final: false); MpShowBack(); return; }
-        _mpCamEscDown = esc;
         if (!MpGroupActive) { MpCamExit("group ended", final: false); return; }
         if (!MpInWorld()) { MpCamExit("left the world / loading", final: false); return; }
         if (_mpCamTrack == null || _mpCamMgr == null || _mpCamT == null ||

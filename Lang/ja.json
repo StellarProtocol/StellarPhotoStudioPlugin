@@ -647,7 +647,7 @@
   "ms.cam.side": "横",
   "ms.cam.zoom": "ズーム",
   "ms.cam.hideHud": "HUDを隠す",
-  "ms.cam.mouse": "オンの間はマウス固定 · Escで解除",
+  "ms.cam.mouse": "オンの間はマウスが固定されます",
   "ms.cam.reset": "リセット",
   "ms.more.cap": "その他",
   "ms.more.hint": "何かおかしいときだけ",
