@@ -515,5 +515,9 @@
   "ps.keys.freeze": "Freeze",
   "ps.keys.lamp": "Lamp here · move lamp",
   "ps.keys.ui": "Game UI · hide the key hint",
-  "ps.keys.note": "Change the Photo Studio keys in Stellar Settings › Hotkeys. The free camera keys are fixed."
+  "ps.keys.note": "Change the Photo Studio keys in Stellar Settings › Hotkeys. The free camera keys are fixed.",
+  "ms.title": "Motion Studio",
+  "ms.hotkey.play": "Motion Studio: play all / stop",
+  "ms.hotkey.freeze": "Motion Studio: freeze / resume",
+  "ms.hotkey.window": "Motion Studio: show / hide window"
 }

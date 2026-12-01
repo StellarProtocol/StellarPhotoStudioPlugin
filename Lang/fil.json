@@ -515,5 +515,9 @@
   "ps.keys.freeze": "Ihinto",
   "ps.keys.lamp": "Lampara dito · ilipat ang lampara",
   "ps.keys.ui": "UI ng laro · itago ang hint ng key",
-  "ps.keys.note": "Palitan ang mga key ng Photo Studio sa Stellar Settings › Hotkeys. Hindi nababago ang mga key ng free camera."
+  "ps.keys.note": "Palitan ang mga key ng Photo Studio sa Stellar Settings › Hotkeys. Hindi nababago ang mga key ng free camera.",
+  "ms.title": "Motion Studio",
+  "ms.hotkey.play": "Motion Studio: i-play lahat / ihinto",
+  "ms.hotkey.freeze": "Motion Studio: i-freeze / ituloy",
+  "ms.hotkey.window": "Motion Studio: ipakita / itago ang window"
 }

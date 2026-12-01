@@ -515,5 +515,9 @@
   "ps.keys.freeze": "หยุดภาพ",
   "ps.keys.lamp": "วางโคมที่นี่ · ย้ายโคม",
   "ps.keys.ui": "UI เกม · ซ่อนคำแนะนำปุ่ม",
-  "ps.keys.note": "เปลี่ยนปุ่มของ Photo Studio ได้ที่ Stellar Settings › Hotkeys ส่วนปุ่มของกล้องอิสระเปลี่ยนไม่ได้"
+  "ps.keys.note": "เปลี่ยนปุ่มของ Photo Studio ได้ที่ Stellar Settings › Hotkeys ส่วนปุ่มของกล้องอิสระเปลี่ยนไม่ได้",
+  "ms.title": "สตูดิโอโมชัน",
+  "ms.hotkey.play": "Motion Studio: เล่นทั้งหมด/หยุด",
+  "ms.hotkey.freeze": "Motion Studio: ค้างท่า/เล่นต่อ",
+  "ms.hotkey.window": "Motion Studio: แสดง/ซ่อนหน้าต่าง"
 }

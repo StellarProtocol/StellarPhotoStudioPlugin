@@ -38,6 +38,8 @@
     <EmbeddedResource Include="Resources/icons/**/*.png">
       <LogicalName>Stellar.PhotoStudio.icons.$([System.String]::Copy('%(RecursiveDir)').Replace('\','.').Replace('/','.'))%(Filename)%(Extension)</LogicalName>
     </EmbeddedResource>
+    <!-- Motion Studio launcher-tile icon (128 px dancing figure, tools/icons/gen-motion-icon.py with the tile option). -->
+    <EmbeddedResource Include="Resources/motionstudio-icon.png" LogicalName="Stellar.PhotoStudio.motionstudio-icon.png" />
     <!-- Motion Studio window glyphs, pre-drawn per size (Resources/motion/<name>-<size>.png, tools/icons/gen-motion-icon.py),
          embedded as "Stellar.PhotoStudio.motion.<file>" (MotionStudio.Style.cs CachedPng). -->
     <EmbeddedResource Include="Resources/motion/*.png" LogicalName="Stellar.PhotoStudio.motion.%(Filename)%(Extension)" />

@@ -29,6 +29,7 @@ public sealed partial class Plugin : IStellarPlugin
     private readonly Action<float> _onFrameworkUpdate;
     private readonly Action<bool> _onCutsceneChanged;
     private readonly Action _onLanguageChanged;
+    private readonly MotionStudio _motionStudio;
 
     private IDisposable? _hideAllToken;
     private readonly string _screenshotFolder;
@@ -70,6 +71,7 @@ public sealed partial class Plugin : IStellarPlugin
         RunHideAllMigration();                   // Plugin.Hotkeys.cs — spec D7, once per install, before any declare
         DeclareHotkeys();
         RegisterLauncherTile();                  // Plugin.Launcher.cs
+        _motionStudio = new MotionStudio(services);   // MotionStudio\ — own launcher tile + windows (VMD dance player)
 
         _photoModeAttach = new PhotoModeAttach(services.PhotoMode, SetDockedForGamePhotoMode);
         _onCutsceneChanged = suspended => _look.SetSuspended(suspended);
@@ -89,6 +91,7 @@ public sealed partial class Plugin : IStellarPlugin
 
     public void Dispose()
     {
+        _motionStudio.Dispose();   // its tile, windows, hotkeys, dancers and clips (independent of the studio below)
         StopFreeCamera();   // camera, shield, look-at and hides go first (spec § 7)
         StopPosing();
         StopSpecificPeople();   // Plugin.Section.HidePeople.cs — everyone listed shows again

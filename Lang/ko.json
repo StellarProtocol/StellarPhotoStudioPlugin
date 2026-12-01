@@ -515,5 +515,9 @@
   "ps.keys.freeze": "일시정지",
   "ps.keys.lamp": "여기에 램프 · 램프 이동",
   "ps.keys.ui": "게임 UI · 키 안내 숨기기",
-  "ps.keys.note": "포토 스튜디오 키는 Stellar 설정 › 단축키에서 바꿀 수 있습니다. 자유 카메라 키는 고정입니다."
+  "ps.keys.note": "포토 스튜디오 키는 Stellar 설정 › 단축키에서 바꿀 수 있습니다. 자유 카메라 키는 고정입니다.",
+  "ms.title": "모션 스튜디오",
+  "ms.hotkey.play": "모션 스튜디오: 모두 재생 / 정지",
+  "ms.hotkey.freeze": "모션 스튜디오: 멈춤 / 재개",
+  "ms.hotkey.window": "모션 스튜디오: 창 표시 / 숨기기"
 }

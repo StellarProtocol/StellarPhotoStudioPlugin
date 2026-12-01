@@ -515,5 +515,9 @@
   "ps.keys.freeze": "Bekukan",
   "ps.keys.lamp": "Lampu di sini · pindahkan lampu",
   "ps.keys.ui": "UI game · sembunyikan petunjuk tombol",
-  "ps.keys.note": "Ubah tombol Photo Studio di Stellar Settings › Hotkeys. Tombol kamera bebas tetap."
+  "ps.keys.note": "Ubah tombol Photo Studio di Stellar Settings › Hotkeys. Tombol kamera bebas tetap.",
+  "ms.title": "Studio Gerak",
+  "ms.hotkey.play": "Motion Studio: putar semua / hentikan",
+  "ms.hotkey.freeze": "Motion Studio: bekukan / lanjutkan",
+  "ms.hotkey.window": "Motion Studio: tampilkan / sembunyikan jendela"
 }
