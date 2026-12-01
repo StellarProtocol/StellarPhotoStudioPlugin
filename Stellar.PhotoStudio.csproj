@@ -36,6 +36,9 @@
     <EmbeddedResource Include="Resources/icons/**/*.png">
       <LogicalName>Stellar.PhotoStudio.icons.$([System.String]::Copy('%(RecursiveDir)').Replace('\','.').Replace('/','.'))%(Filename)%(Extension)</LogicalName>
     </EmbeddedResource>
+    <!-- Motion Studio: the VMD converter's reference skeleton + bone mapping (MotionStudio/Vmd/Data). -->
+    <EmbeddedResource Include="MotionStudio/Vmd/Data/mmd_ref_skeleton.json" LogicalName="Stellar.PhotoStudio.Vmd.mmd_ref_skeleton.json" />
+    <EmbeddedResource Include="MotionStudio/Vmd/Data/mapping_default.json" LogicalName="Stellar.PhotoStudio.Vmd.mapping_default.json" />
     <EmbeddedResource Include="Resources/Presets/cinematic-warm.ini" LogicalName="Stellar.PhotoStudio.Presets.cinematic-warm.ini" />
     <EmbeddedResource Include="Resources/Presets/soft-anime.ini" LogicalName="Stellar.PhotoStudio.Presets.soft-anime.ini" />
     <EmbeddedResource Include="Resources/Presets/cool-night.ini" LogicalName="Stellar.PhotoStudio.Presets.cool-night.ini" />
