@@ -111,21 +111,28 @@ internal sealed partial class MotionStudio
     private ColorRgba MsRateAmber(ColorRgba behind) => EnsureContrast(MsCaution(), behind, PillMinContrast);
 
     // ── layout ────────────────────────────────────────────────────────────────────────────────────────────────────
-    // The row's height is reserved in both states (a 32 px strut), so the window never moves when the line comes or goes.
-    private HudElement MsRateRow() => new RowElement(new HudElement[]
-    {
-        new SpacerElement(0f, MsRateTileH),
-        new ConditionalElement(() => _msRateWarn, new CellElement(new BubbleElement(new RowElement(new HudElement[]
+    // Sits DIRECTLY in the panel's Column, never in a Row (in-game 26c9fe5: inside Row → Cond → Cell the tile hugged a
+    // ~135 px box and the sentence spilled out under the pill). A BubbleElement content-HUGS (preferredWidth = its
+    // child's natural width, flexibleWidth 0 — WindowBuilder-Patterns §BubbleElement) and a Cond in a Row is flexibleWidth
+    // 0 too, so nothing stretched it, and the fill text's 1 px natural width made the hug tiny. A Column force-expands
+    // both the Cond and the bubble to the panel width. Inside, the Row is wrapped in a Column so it is stretched to the
+    // tile's inner width and the weighted MsFill cell gets the real leftover (the text is clipped there).
+    // Else = a 32 px strut: the row's height is reserved in both states, so the window never moves.
+    private HudElement MsRateRow() => new ConditionalElement(() => _msRateWarn,
+        new BubbleElement(new ColumnElement(new HudElement[]
         {
-            new SpacerElement(4f, MsRateFixH),   // + the bubble's 4 = the tile's 8 px left padding
-            MsFill(new TextElement(MsRateText, Color: () => MsRateAmber(MsRateTileFill()), FontSize: 12)),
-            MsRateFixPill(),   // natural width: the label is never cut (the sentence ellipsizes instead)
-            MpfHelpButton(MsRateHelpId, "ms.rate.help.title", "ms.rate.help.sub", "ms.rate.help.body"),
-        }, Gap: 6f))
+            new RowElement(new HudElement[]
+            {
+                new SpacerElement(4f, MsRateFixH),   // + the bubble's 4 = the tile's 8 px left padding
+                MsFill(new TextElement(MsRateText, Color: () => MsRateAmber(MsRateTileFill()), FontSize: 12)),
+                MsRateFixPill(),   // natural width: the label is never cut (the sentence ellipsizes instead)
+                MpfHelpButton(MsRateHelpId, "ms.rate.help.title", "ms.rate.help.sub", "ms.rate.help.body"),
+            }, Gap: 6f),
+        }, Gap: 0.01f))
         {
             FillColorFn = () => MsRateTileFill(), CornerRadius = 6f, PaddingX = 4f, PaddingY = 4f,
-        }, Weight: 1f)),
-    }, Gap: 0.01f);
+        },
+        new SpacerElement(0f, MsRateTileH));
 
     // 24 px Caution pill (r11, bold 12). Bare selectable (no 4 px padding, no tint flash): the strut sets the height.
     private HudElement MsRateFixPill() => new BubbleElement(new SelectableElement(new RowElement(new HudElement[]
