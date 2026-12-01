@@ -42,6 +42,7 @@ internal sealed partial class MotionStudio
     private float _mpVolume = 0.7f, _mpOffset;
     private float _mpCfgSaveAt;
     private readonly MpText _mpVolText = new(), _mpOffText = new();
+    private readonly MsSteadyText _mpVolSteady = new();   // steady baseline while dragging (MsInkPad, .LiveUi.cs)
 
     // Last applied sync state.
     private MotionMusicPlayer.Mode _mpMusMode;
@@ -213,7 +214,8 @@ internal sealed partial class MotionStudio
             }, Gap: 0.01f), Width: MsVolLabelW),
             new CellElement(new SliderElement(() => _mpVolume, v => MpSetVolume(v), 0f, 1f, () => MpHasMusic)
                 { SquareHandle = true, HandleSize = 14f }, Weight: 1f),
-            new CellElement(new TextElement(MpVolumeText, Color: () => MutedColor(), Width: MsVolValueW, Align: TextAlign.Right,
+            new CellElement(new TextElement(() => MsSteady(_mpVolSteady, MpVolumeText(), right: true), Color: () => MutedColor(),
+                Width: MsVolValueW, Align: TextAlign.Right,
                 NoWrap: true), Width: MsVolValueW),
         }, Gap: MpRowGap),
         MsStepRow("ms.offset", () => _mpOffset, MsSetMusicOffset, MsLinU(MsOffsetSliderMax), MsLinV(MsOffsetSliderMax), 0.01,

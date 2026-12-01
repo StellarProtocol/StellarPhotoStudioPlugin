@@ -284,7 +284,8 @@ internal sealed partial class MotionStudio
         float len = MpPartLen;
         if (len <= 0f) return 0f;
         if (_mpState == MpState.Frozen) return _mpFrozenT / len;
-        return (_mpFrameTouched ? _mpFrameT : MpSharedT()) / len;
+        if (_mpFrameTouched) { _msSlShown = -1f; return _mpFrameT / len; }   // the hand: exact
+        return MsLiveKnob(len);   // the clock: live step, ≥ 1 px moves only (MotionStudio.LiveUi.cs)
     }
 
     private void MpFrameSet(float v)

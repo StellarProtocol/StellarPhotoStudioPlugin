@@ -118,7 +118,7 @@ internal sealed partial class MotionStudio
             new RowElement(new HudElement[]
             {
                 MsCheck(() => _mpStatusCheck),
-                MsFill(new TextElement(() => _mpStatus, Color: () => MpStatusColor())),
+                MsFill(new TextElement(MsLiveStatus, Color: () => MpStatusColor())),   // playing: rebuilt with the time label (.LiveUi.cs)
                 new TextElement(() => _mpStatusWarn, Color: () => EnsureContrast(MpWarnAmber, Menu.MenuBackground, PillMinContrast),
                     NoWrap: true),
             }, Gap: 4f)),

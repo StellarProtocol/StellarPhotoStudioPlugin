@@ -36,7 +36,7 @@ internal sealed partial class MotionStudio
 
     // ── frame box ─────────────────────────────────────────────────────────────────────────────────────────────────
     private int MpFrameNow() =>
-        MpGroupActive ? _mpGroupStart + (int)MathF.Round(MpSharedT() * _mpGroupFps) : (_mpPartLast > 0 ? _mpStart : 0);
+        MpGroupActive ? _mpGroupStart + (int)MathF.Round(MsLiveT() * _mpGroupFps) : (_mpPartLast > 0 ? _mpStart : 0);   // live step (.LiveUi.cs)
 
     private string MpFrameBoxGet()
     {
@@ -46,7 +46,7 @@ internal sealed partial class MotionStudio
             _mpFrEditing = false;   // the group ended while typing: back to the live value
         }
         int f = MpFrameNow();
-        if (f != _mpFrBoxKey) { _mpFrBoxKey = f; _mpFrBoxText = f.ToString(CultureInfo.InvariantCulture); }
+        if (f != _mpFrBoxKey) { _mpFrBoxKey = f; _mpFrBoxText = f.ToString(CultureInfo.InvariantCulture); MsUiCount(ref _msUiFrame); }
         return _mpFrBoxText;
     }
 

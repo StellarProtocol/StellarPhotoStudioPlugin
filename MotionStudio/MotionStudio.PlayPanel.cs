@@ -80,13 +80,27 @@ internal sealed partial class MotionStudio
         };
 
     // ── texts ─────────────────────────────────────────────────────────────────────────────────────────────────────
+    // Playing: the live step (MotionStudio.LiveUi.cs), so it changes MsLiveHz times a second in step with the header.
     private string MsNowText() => MpTimeCached(_msNowText,
-        MpGroupActive ? (int)MathF.Round(MpSharedT() * _mpGroupFps) : _mpFrameTouched ? (int)MathF.Round(_mpFrameT * _mpRefFps) : 0,
+        MpGroupActive ? (int)MathF.Round(MsLiveT() * _mpGroupFps) : _mpFrameTouched ? (int)MathF.Round(_mpFrameT * _mpRefFps) : 0,
         MpGroupActive ? _mpGroupFps : _mpRefFps);
 
     private string MsLenText() => MpGroupActive
         ? MpTimeCached(_msLenText, _mpGroupEnd - _mpGroupStart, _mpGroupFps)
         : MpTimeCached(_msLenText, Math.Max(0, _mpEnd - _mpStart), _mpRefFps);
+
+    // The labels as drawn: steady baseline (MsInkPad, .LiveUi.cs) — the time label no longer hops as it counts.
+    private readonly MsSteadyText _msNowSteady = new(), _msLenSteady = new();
+
+    private string MsNowLabel()
+    {
+        string s = MsNowText();
+        if (!ReferenceEquals(s, _msNowSteady.Of)) MsUiCount(ref _msUiTime);
+        MsUiCount(ref _msUiPolls);
+        return MsSteady(_msNowSteady, s, right: false);
+    }
+
+    private string MsLenLabel() => MsSteady(_msLenSteady, MsLenText(), right: true);
 
     // "everyone in sync · F7" — the binding part only while the play action is bound; rebuilt when it / the language changes.
     private KeyBinding? _msHintPlay;
@@ -121,14 +135,20 @@ internal sealed partial class MotionStudio
             }, Gap: MpRowGap),
             new RowElement(new HudElement[]
             {
-                new CellElement(new RowElement(new HudElement[]
+                // Its own transparent, fixed-width bubble: a text change inside a BubbleElement re-measures the
+                // INNERMOST bubble only; this one's width never changes, so the PLAY panel's bubble isn't re-measured
+                // at every step of the clock (.LiveUi.cs). Invisible: no fill, no padding, same 48 × 28 box.
+                new CellElement(new BubbleElement(new RowElement(new HudElement[]
                 {
                     new SpacerElement(0f, PillHeight),   // the row's height strut rides in the time cell
-                    new TextElement(MsNowText, Color: () => MutedColor(), Width: MsTimeW, NoWrap: true),
-                }, Gap: 0.01f), Width: MsTimeW),
+                    new TextElement(MsNowLabel, Color: () => MutedColor(), Width: MsTimeW, NoWrap: true),
+                }, Gap: 0.01f))
+                {
+                    FillColor = Transparent, PaddingX = 0f, PaddingY = 0f, MaxWidth = MsTimeW,
+                }, Width: MsTimeW),
                 new CellElement(new SliderElement(MpFrameGet, MpFrameSet, 0f, 1f, () => MpGroupActive || MsCanPose)
                     { SquareHandle = true, HandleSize = 14f }, Weight: 1f),
-                new CellElement(new TextElement(MsLenText, Color: () => MutedColor(), Width: MsTimeW, Align: TextAlign.Right,
+                new CellElement(new TextElement(MsLenLabel, Color: () => MutedColor(), Width: MsTimeW, Align: TextAlign.Right,
                     NoWrap: true), Width: MsTimeW),
             }, Gap: MpRowGap),
             MpFrameRow(),   // MotionStudio.FrameRow.cs

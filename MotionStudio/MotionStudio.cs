@@ -26,7 +26,7 @@ namespace Stellar.PhotoStudio;
 //
 // Performance (Plugin-Performance-Rules.md): one 10 Hz tick that returns after a few field checks unless the window is
 // shown, a group loads / plays, or a copy is still loading; the status string is rebuilt only when what it shows changes
-// (state, counts, tenth of a second, language); row/value Funcs read cached strings. Conversion runs on a worker (managed
+// (state, counts, live-UI step — MotionStudio.LiveUi.cs, language); row/value Funcs read cached strings. Conversion runs on a worker (managed
 // data only). The per-tick drive (N dancers × ~0.01 ms, 0 B) is subscribed only while playing. Prebuild = true: every
 // value Func reads managed fields only.
 internal sealed partial class MotionStudio
@@ -136,7 +136,7 @@ internal sealed partial class MotionStudio
             MpDriveSync();       // backstop: per-tick drive on/off (MotionStudio.CopyDrive.cs)
             MpMusicSync();       // music follows the shared clock (MotionStudio.Music.cs)
             MpCamSync();         // MMD camera follows the Camera chip + the group (MotionStudio.CameraPanel.cs)
-            if (shown) { MpThemeCheck(); MsRateTick(); }   // rate line: ≤ 1 Hz (MotionStudio.RateWarn.cs)
+            if (shown) { MpThemeCheck(); MsRateTick(); MsUiPerfTick(); }   // rate line: ≤ 1 Hz (.RateWarn.cs); [MsUiPerf] (.LiveUi.cs)
         }
         catch (Exception ex) { _services.Log.Warning($"[MotionStudio] tick: {ex.Message}"); }
         if (shown) MpUpdateStatus();
@@ -155,7 +155,9 @@ internal sealed partial class MotionStudio
         else switch (_mpState)
         {
             case MpState.Loading: key = (2L << 40) | ((long)MpNeedsDone() << 8) | (uint)_mpNeeds.Count; break;
-            case MpState.Playing: key = (3L << 40) | ((long)onStage << 32) | (uint)MathF.Round(MpSharedT() * 10f); break;
+            // The live step (MotionStudio.LiveUi.cs), not the raw clock: the header changes in the same apply as the
+            // PLAY time label, at MsLiveHz.
+            case MpState.Playing: key = (3L << 40) | ((long)onStage << 32) | (uint)(_msStatusStep = MsLiveStep()); break;
             case MpState.Frozen:  key = (4L << 40) | (uint)MathF.Round(_mpFrozenT * 10f); break;
             default:              key = (5L << 40) | ((long)MpStageUsed << 8) | (uint)_mpCopyCount; break;   // used: full note
         }
@@ -163,6 +165,7 @@ internal sealed partial class MotionStudio
         if (key == _mpStatusKey) return;
         _mpStatusKey = key;
         _mpStatusCheck = false;
+        if (_mpState == MpState.Playing) MsUiCount(ref _msUiStatus);
         _mpStatusWarn = _mpErr.Length == 0 && _mpState == MpState.Playing && onStage >= MpManyDancers
             ? " · " + L("ms.st.many") : "";
         if (_mpErr.Length > 0) { _mpStatus = _mpErr; _mpStatusTone = 2; return; }
@@ -176,7 +179,7 @@ internal sealed partial class MotionStudio
                 _mpStatus = LF("ms.st.loading", Inv(x), Inv(y));
                 _mpStatusTone = 0; break;
             case MpState.Playing:
-                string t = MpTime(MpSharedT()), len = MpTime(MpPartLen);
+                string t = MsNowText(), len = MsLenText();   // the PLAY row's cached strings: same values, no re-format
                 _mpStatus = (song.Length > 0 ? LF("ms.st.playing", song, t, len) : LF("ms.st.playingNoSong", t, len))
                             + MpCamSuffix + MpHideSuffix;
                 _mpStatusTone = 1; break;

@@ -115,7 +115,15 @@ internal sealed partial class MotionStudio
         new TextElement(() => L(key), Color: () => MutedColor(), NoWrap: true) { Ellipsize = true },
     }, Gap: 0.01f), Width: MsMoreLabelW);
 
-    private HudElement MsPartSlider(string key, Func<float> get, Action<float> set, Func<string> value) => new RowElement(new HudElement[]
+    // The value label keeps a steady baseline while its slider drags (MsInkPad, MotionStudio.LiveUi.cs).
+    private HudElement MsPartSlider(string key, Func<float> get, Action<float> set, Func<string> value)
+    {
+        var steady = new MsSteadyText();
+        return MsPartSliderRow(key, get, set, () => MsSteady(steady, value(), right: true));
+    }
+
+    private HudElement MsPartSliderRow(string key, Func<float> get, Action<float> set, Func<string> value) =>
+        new RowElement(new HudElement[]
     {
         new CellElement(new TextElement(() => L(key), Color: () => MutedColor(), NoWrap: true) { Ellipsize = true }, Width: MsPartLabelW),
         new CellElement(new SliderElement(get, set, 0f, 1f, () => MpPartEditable) { SquareHandle = true, HandleSize = 14f,
