@@ -163,7 +163,7 @@ internal sealed partial class MotionStudio
         if (cam == null) { why = "CameraManager.MainCamera is null"; return false; }
         int route = _mpCamRoute;
         if (route == MpCamRouteModelTalk && !MpCamBind(mgr.GetType(), out why)) return false;
-        if (route != MpCamRouteModelTalk) MpCamInstallHook(mgr.GetType());   // lazy, once; a failure falls back to Update
+        if (route != MpCamRouteModelTalk) MpLateInstallHook(mgr.GetType());   // lazy, once (.FrameHook.cs); a failure falls back to Update
         _mpCamMgr = mgr; _mpCamCam = cam; _mpCamT = cam.transform;
         MpCamMeasureFovK(cam);   // drawn-vs-written fov ratio from the game projection, before our first write (.CameraFov.cs)
         _mpCamOnRoute = route;
@@ -180,11 +180,11 @@ internal sealed partial class MotionStudio
             MpCamResetReport();
             // Per-frame Update only where Update drives the camera (modeltalk, or no LateUpdate hook); with the hook the
             // Update handler only does the exits + the render-drift sample, so the default rate is enough.
-            if (route == MpCamRouteModelTalk || !_mpCamHooked)
+            if (route == MpCamRouteModelTalk || !_mpLateHooked)
                 try { _mpCamRate = _services.Framework.RequestUpdateRate(MpCamHz); } catch { _mpCamRate = null; }
             _mpCamTick ??= MpCamFrame;
             _services.Framework.Update += _mpCamTick;
-            if (route != MpCamRouteModelTalk && _mpCamHooked) s_mpCamLate = this;
+            if (route != MpCamRouteModelTalk && _mpLateHooked) { _mpCamLateOn = true; MpLateSync(); }
             MpCamDrive(late: false);   // first pose now, before the game's next camera update
             MpStatusDirty();           // header " · camera"
             MsInfo($"[MpCam] on route={MpCamRouteName(route)} hook={MpCamHookName} file={_mpCamFile} " +
@@ -222,7 +222,7 @@ internal sealed partial class MotionStudio
     {
         if (!_mpCamOn) { if (final) MpCamRestoreBlend(); return; }
         _mpCamOn = false;
-        s_mpCamLate = null;   // the postfix stays installed but goes inert
+        _mpCamLateOn = false; MpLateSync();   // the postfix stays installed (inert unless the dancers use it)
         _mpCamHold = _mpGroupSerial;   // stays off for this group: no re-enter loop (MpCamSync, .CameraPanel.cs)
         MpStatusDirty();
         try { if (_mpCamTick != null) _services.Framework.Update -= _mpCamTick; } catch { }
@@ -274,7 +274,7 @@ internal sealed partial class MotionStudio
         if (_mpCamTrack == null || _mpCamMgr == null || _mpCamT == null ||
             (_mpCamOnRoute == MpCamRouteModelTalk && (_mpCamSetTrans == null || _mpCamSetFov == null)))
         { MpCamExit("lost binding", final: false); return; }
-        if (_mpCamOnRoute != MpCamRouteModelTalk && _mpCamHooked && Time.frameCount - _mpCamLateFrame <= 2)
+        if (_mpCamOnRoute != MpCamRouteModelTalk && _mpLateHooked && Time.frameCount - _mpCamLateFrame <= 2)
         {
             try { if (_mpCamHaveSet) MpCamMeasure(ref _mpCamDrR); }
             catch (Exception ex)
@@ -289,7 +289,7 @@ internal sealed partial class MotionStudio
         MpCamDrive(late: false);
     }
 
-    // CameraManager.LateUpdate postfix → here (brain / post only, while s_mpCamLate is set). The exits stay on Update;
+    // CameraManager.LateUpdate postfix → here (brain / post only, while _mpCamLateOn). The exits stay on Update;
     // this only refuses to write outside a live stage, so a loading frame before the Update exit never gets a pose.
     private void MpCamLate()
     {

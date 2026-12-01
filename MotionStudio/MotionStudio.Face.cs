@@ -42,7 +42,7 @@ namespace Stellar.PhotoStudio;
 // ends, restarted by Loop with the group), the same time the body would get, but never the body's d.LastNorm (only set
 // while a body clip is laid → -1 with Body OFF). Faces run with Body OFF on every dancer with a motion, You included.
 //
-// Perf (Plugin-Performance-Rules.md): sampled in the existing per-tick drive (CopyDrive.cs) / the 10 Hz frozen re-pose —
+// Perf (Plugin-Performance-Rules.md): sampled in the existing per-FRAME drive (CopyDrive.cs, 12-02) / the 10 Hz frozen re-pose —
 // no own subscription. Per dancer: a 31-float sample into a shared buffer, the 28-clip mapping into a shared buffer, and a layer is
 // sent only when one of its weights moved by > MpFaceEps — plus a keep-alive resend every MpFaceKeepSec of a held layer
 // (the game's own head logic — idle/state changes, a body reset — can replace our clips; a pure "send on change" face

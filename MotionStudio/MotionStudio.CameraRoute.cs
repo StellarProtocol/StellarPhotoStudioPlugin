@@ -1,6 +1,5 @@
 using System;
 using System.Globalization;
-using HarmonyLib;
 using UnityEngine;
 
 namespace Stellar.PhotoStudio;
@@ -17,11 +16,9 @@ namespace Stellar.PhotoStudio;
 //   post  — nothing disabled; the same write runs after the game's camera update. Whether it sticks depends on whether
 //           the brain pushes inside CameraManager.LateUpdate (we win) or in its own later LateUpdate (we lose): the two
 //           drift samples tell which (render ≈ 0 → we win; late ≈ 0 but render big → the brain pushes after us).
-// Hook: Harmony POSTFIX on CameraManager.LateUpdate(float) — a plain by-value float, so no in/ref-struct trampoline crash
-// (Harmony-Rewired-Input-Patching.md); PushStateToUnityCamera(ref CameraState) is never patched. Installed lazily on the
-// first brain / post `mpcam on` and NEVER unpatched at runtime (hot per-frame method: BepInEx-Backend-Harmony-Crash.md) —
-// the framework's IHarmonyHost removes it on dispose. While off the postfix is one static null check. If the patch fails,
-// Update drives the camera instead (status / log say hook=update).
+// Hook: the shared Harmony POSTFIX on CameraManager.LateUpdate(float) (MotionStudio.FrameHook.cs — also drives the dancers):
+// installed lazily on the first Play or brain / post `mpcam on`, NEVER unpatched at runtime (hot per-frame method:
+// BepInEx-Backend-Harmony-Crash.md). If the patch fails, Update drives the camera instead (status / log say hook=update).
 internal sealed partial class MotionStudio
 {
     private const int MpCamRouteBrain = 0, MpCamRoutePost = 1, MpCamRouteModelTalk = 2;
@@ -34,39 +31,12 @@ internal sealed partial class MotionStudio
     private bool _mpCamBrainWasEnabled, _mpCamBrainDisabled, _mpCamPausedCam, _mpCamPausedFollow;
     private int _mpCamBrainReEnabled;                      // times we found the brain re-enabled by the game (re-disabled)
 
-    // LateUpdate hook.
-    private static MotionStudio? s_mpCamLate;                    // non-null only while a direct route is on
-    private HarmonyLib.Harmony? _mpCamHarmony;
-    private bool _mpCamHooked, _mpCamHookTried;
+    // LateUpdate hook: the shared per-frame postfix (MotionStudio.FrameHook.cs); _mpCamLateOn routes it here.
     private int _mpCamLateFrame = -10;                     // Time.frameCount of the last postfix drive
     private int _mpCamUpdDriven;                           // direct-route frames Update had to drive (postfix not firing)
 
     private static string MpCamRouteName(int r) => r switch { MpCamRouteBrain => "brain", MpCamRoutePost => "post", _ => "modeltalk" };
-    private string MpCamHookName => _mpCamOnRoute == MpCamRouteModelTalk ? "update" : _mpCamHooked ? "lateupdate-postfix" : "update(fallback)";
-
-    // ── hook (cold: once) ─────────────────────────────────────────────────────────────────────────────────────────
-    private void MpCamInstallHook(Type mgrType)
-    {
-        if (_mpCamHookTried) return;
-        _mpCamHookTried = true;
-        try
-        {
-            var mi = ApFindMethod(mgrType, "LateUpdate", 1, ApInst, "Single");
-            if (mi == null) { _services.Log.Warning("[MpCam] CameraManager.LateUpdate(float) not found — Update drives the camera"); return; }
-            _mpCamHarmony ??= _services.Harmony.Create("photostudio.motionstudio.cam");
-            _mpCamHarmony.Patch(mi, postfix: new HarmonyMethod(typeof(MotionStudio), nameof(MpCamLatePostfix)));
-            _mpCamHooked = true;
-            MsInfo("[MpCam] postfix installed on CameraManager.LateUpdate(float) (stays until dispose)");
-        }
-        catch (Exception ex) { _services.Log.Warning($"[MpCam] LateUpdate patch failed — Update drives the camera: {ApMsg(ex)}"); }
-    }
-
-    // Runs after every CameraManager.LateUpdate, forever once installed: keep it a null check while off.
-    private static void MpCamLatePostfix()
-    {
-        var p = s_mpCamLate;
-        if (p != null) p.MpCamLate();
-    }
+    private string MpCamHookName => _mpCamOnRoute == MpCamRouteModelTalk ? "update" : _mpLateHooked ? "lateupdate-postfix" : "update(fallback)";
 
     // ── enter / exit (cold) ───────────────────────────────────────────────────────────────────────────────────────
     // Each change is flagged as soon as it is made, so MpCamExitDirect undoes exactly what was done.

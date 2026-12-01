@@ -5,7 +5,12 @@ using Stellar.Abstractions.Services;
 
 namespace Stellar.PhotoStudio;
 
-// Motion Studio — the "may be choppy" line, PLAY panel last row (APPROVED 2026-12-02). Dancing asks for MpDriveHz (60)
+// Motion Studio — the "may be choppy" line, PLAY panel last row (APPROVED 2026-12-02).
+// ⭐ Since 12-02 the dancers, faces and MMD camera run once per rendered frame from the CameraManager.LateUpdate postfix
+// (MotionStudio.FrameHook.cs) and no longer depend on the framework rate, so the line shows ONLY when that hook failed to
+// install (MpLateFailed) and everything is on the fallback below. Otherwise the row stays an empty 32 px strut (the
+// approved "granted" state: the window height never changes) and no rate is probed.
+// Fallback: dancing asks for MpDriveHz (60)
 // through IFramework.RequestUpdateRate (the MMD camera asks for MpCamHz through the same permission); without the user's
 // per-plugin "Self-rate" permission the framework hands back an inert scope and the dancers are scrubbed at the plugin's
 // normal rate (30 by default), which reads as choppy. The line says so and points at the fix:
@@ -56,6 +61,9 @@ internal sealed partial class MotionStudio
     private void MsRateCheck(bool probeGranted = true)
     {
         _msRateNextAt = MpNow + MsRateCheckSec;
+        // Per-frame hook live, or not tried yet (it installs on the first Play): dancers, faces and camera don't depend on
+        // the framework rate → no line, and no RequestUpdateRate probe (no idle cost). Only the fallback runs the check.
+        if (!MpLateFailed) { _msRateWarn = false; _msRateHeld = null; return; }
         bool warn = false;
         try
         {
