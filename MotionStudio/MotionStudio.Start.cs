@@ -19,8 +19,9 @@ namespace Stellar.PhotoStudio;
 //
 // Hotkeys (framework IHotkeys, bound in Stellar Settings → Hotkeys) — ALL declared UNBOUND (no default chord; Motion
 // Studio, user 2026-12-01; the Experiment copy had F7 / Shift+F7 / Alt+F7): photostudio.motionstudio.play (Play all, or
-// Stop / Cancel when a count, a load or a group is active) · photostudio.motionstudio.freeze (Freeze / Resume while a
-// group is on stage — the same toggle as the 120 px pill) · photostudio.motionstudio.window (show / hide). All gated
+// Stop / Cancel when a count, a load or a group is active) · photostudio.motionstudio.freeze (Pause / Resume / Play from
+// here while a group is on stage — the primary PLAY pill's toggle, MotionStudio.Pause.cs; the id is kept so existing
+// bindings survive) · photostudio.motionstudio.window (show / hide). All gated
 // in-world (IsActive), so outside it the keys reach the game untouched. The PLAY hint shows the CURRENT play binding
 // only, and nothing while it is unbound (MsPlayHint, rebuilt only when it changes).
 //
@@ -66,7 +67,7 @@ internal sealed partial class MotionStudio
         var hk = _services.Hotkeys;
         _mpKeyPlay = hk.DeclareAction(new HotkeyAction("photostudio.motionstudio.play", _loc.T("ms.hotkey.play"), null)
             { IsActive = MpInWorld }, MpPlayHotkey);
-        _mpKeyFreeze = hk.DeclareAction(new HotkeyAction("photostudio.motionstudio.freeze", _loc.T("ms.hotkey.freeze"), null)
+        _mpKeyFreeze = hk.DeclareAction(new HotkeyAction("photostudio.motionstudio.freeze", _loc.T("ms.hotkey.pause"), null)
             { IsActive = () => MpGroupActive && MpInWorld() }, MpFreezeHotkey);
         _mpKeyWindow = hk.DeclareAction(new HotkeyAction("photostudio.motionstudio.window", _loc.T("ms.hotkey.window"), null)
             { IsActive = MpInWorld }, MpWindowHotkey);
@@ -95,6 +96,7 @@ internal sealed partial class MotionStudio
     private void MpPlayAllStart()
     {
         if (MpCounting || !MpCanPlay) return;
+        _msPoseAt = -1f;   // a Play all plays (a pose from stopped goes through MsPoseFromStopped)
         if (_mpHideWin) MpHideForPlay();
         int sec = MpCountValues[_mpCountIdx];
         if (sec <= 0) { MpPlayAllNow(); return; }
@@ -124,13 +126,16 @@ internal sealed partial class MotionStudio
         _mpCountEnd = 0f;
         _mpBadge?.SetVisible(false);
         MpStatusDirty();
-        MpPlayAllNow();
+        if (!_mpCountResume) { MpPlayAllNow(); return; }
+        _mpCountResume = false;   // Play from here (MotionStudio.Pause.cs): the posed group plays on from its time
+        if (_mpState == MpState.Frozen) MpResume(); else MpShowBack();
     }
 
     private void MpCountCancel()
     {
         if (!MpCounting) return;
         _mpCountEnd = 0f;
+        _mpCountResume = false;
         _mpBadge?.SetVisible(false);
         MpStatusDirty();
         MpStageLog("count-in cancelled");
@@ -159,10 +164,10 @@ internal sealed partial class MotionStudio
         else MpPlayAllStart();
     }
 
+    // Pause / Resume / Play from here: the primary PLAY pill (MotionStudio.Pause.cs).
     private void MpFreezeHotkey()
     {
-        if (_mpState == MpState.Frozen) MpResume();
-        else if (_mpState == MpState.Playing) MpFreeze();
+        if (MpGroupActive) MsPrimaryClick();
     }
 
     private void MpWindowHotkey()

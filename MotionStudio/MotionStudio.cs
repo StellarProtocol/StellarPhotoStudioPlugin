@@ -180,7 +180,7 @@ internal sealed partial class MotionStudio
                             + MpCamSuffix + MpHideSuffix;
                 _mpStatusTone = 1; break;
             case MpState.Frozen:
-                _mpStatus = LF("ms.st.frozen", MpTime(_mpFrozenT)) + MpCamSuffix + MpHideSuffix;
+                _mpStatus = LF("ms.st.paused", MpTime(_mpFrozenT)) + MpCamSuffix + MpHideSuffix;
                 _mpStatusTone = 1; break;
             default:
                 // At 20 (a Clone player add in flight holds a slot too): the same line as the Clone player window.

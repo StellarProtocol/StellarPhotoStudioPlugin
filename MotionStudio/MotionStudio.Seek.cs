@@ -14,7 +14,7 @@ namespace Stellar.PhotoStudio;
 // layers, sampled from the same absolute time) is posed there on the next drive frame, the MMD camera reads the clock per
 // frame, and the music is told to re-seek now (+ its offset, in MpMusicSync). Part start / end and Loop hold because t is
 // clamped to the part and the clock keeps wrapping / holding as before. Cloth sees the jump and resets itself (.Cloth.cs).
-// Stopped / frozen: unchanged (frozen = the slider re-poses the held frame).
+// Paused: the slider re-poses the held frame. Stopped: the drop poses everyone there, paused (MotionStudio.Pause.cs).
 internal sealed partial class MotionStudio
 {
     private bool _msSeekHeld;   // the timeline was dragged while playing; seek when the button is released
@@ -23,10 +23,16 @@ internal sealed partial class MotionStudio
     private void MsSeekTick()
     {
         if (!_msSeekHeld) return;
-        if (_mpState != MpState.Playing) { _msSeekHeld = false; return; }   // stopped / frozen meanwhile: nothing to seek
+        bool idle = _mpState == MpState.Idle;
+        if (_mpState != MpState.Playing && !idle) { _msSeekHeld = false; return; }   // paused / loading meanwhile
         bool down;
         try { down = UnityEngine.Input.GetMouseButton(0); } catch { down = false; }   // unreadable → treat as released
-        if (!down) MsSeekTo(_mpFrameT, "timeline");
+        if (down) return;
+        if (!idle) { MsSeekTo(_mpFrameT, "timeline"); return; }
+        _msSeekHeld = false;   // stopped: pose everyone there, paused (MotionStudio.Pause.cs)
+        float t = _mpFrameT;
+        _mpFrameTouched = false;
+        MsPoseFromStopped(t);
     }
 
     // Everyone to shared time t (seconds into the part) and play on from there.

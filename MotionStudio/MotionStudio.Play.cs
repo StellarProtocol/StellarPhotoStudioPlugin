@@ -14,10 +14,11 @@ namespace Stellar.PhotoStudio;
 // — MotionStudio.CopyDrive.cs. On "You" a speed-1 PlayClip would also work, but one clock for all keeps them in
 // lockstep and makes Freeze / Frame / Resume trivially shared.
 //
-//   Freeze here  → the clock stops at the Frame slider (or the current time), one final pose per dancer; per-tick drive
-//                  off. While frozen the slider re-poses everyone from the 10 Hz tick (unchanged normTimes skipped).
-//                  The exact-frame box / ‹ › (MotionStudio.FrameRow.cs) freeze on a given frame (MpFreezeAt).
-//   Resume       → the clock continues from the frozen time (the same 120 px toggle pill).
+//   Pause        → (the primary PLAY pill, MotionStudio.Pause.cs; state Frozen) the clock stops at the current time, one
+//                  final pose per dancer; per-tick drive off; music paused; the camera holds (it reads the clock).
+//                  While paused the slider re-poses everyone from the 10 Hz tick (unchanged normTimes skipped), and the
+//                  exact-frame box / ‹ › (MotionStudio.FrameRow.cs) pose a given frame (MpFreezeAt).
+//   Resume       → the clock continues from the paused time (the same pill).
 //   Stop         → every dancer released + reset (ResetAction + PlayCurrentState — ECS-Animation-Rukhanka.md: never
 //                  StopAnimatorLayer on layer 0), clips stay cached. Every copy STAYS on the stage — photo copies,
 //                  Clone player copies and mpghostplay ghosts alike (row, motion pick, position kept).
@@ -41,6 +42,7 @@ internal sealed partial class MotionStudio
     private float MpNow => _services.Framework.TimeNow;
     private bool  MpGroupActive => _mpState is MpState.Playing or MpState.Frozen;
     private float MpPartLen => (_mpGroupEnd - _mpGroupStart) / (float)_mpGroupFps;
+    private float MsIdleLen => Math.Max(0, _mpEnd - _mpStart) / (float)_mpRefFps;   // the part the sliders set (stopped)
 
     // Shared ABSOLUTE time in seconds (frame 0 of every file = 0 s): part start + shared time. Camera, faces, cloth, music.
     private double MpAbsSec() => _mpGroupStart / (double)_mpGroupFps + MpSharedT();
@@ -129,8 +131,13 @@ internal sealed partial class MotionStudio
         }
         MpCamCaptureAnchor();   // MMD camera stage anchor = where you stand now, facing (MotionStudio.Camera.cs)
         int n = MpOnStage();
-        if (n == 0) { _mpState = MpState.Idle; MpFail("ms.err.reach"); return; }
-        _mpState = MpState.Playing;
+        if (n == 0) { _mpState = MpState.Idle; _msPoseAt = -1f; MpFail("ms.err.reach"); return; }
+        // Posed from stopped (MotionStudio.Pause.cs): the group comes up PAUSED at that time instead of playing.
+        bool posed = _msPoseAt >= 0f;
+        _mpFrozenT = _mpFrameT = posed ? MpSnapT(MathF.Min(_msPoseAt, MpPartLen)) : 0f;
+        _msPoseAt = -1f;
+        _msPosed = posed;
+        _mpState = posed ? MpState.Frozen : MpState.Playing;
         _mpT0 = MpNow;
         _mpFrameTouched = false;
         MpClothNewGroup();   // cloth auto-reset: each dancer's first PlayClip resets it (MpPushDancer), not a "jump"
@@ -139,6 +146,7 @@ internal sealed partial class MotionStudio
         MpDriveSync();
         MpMusicSync();
         MpCamSync();   // Camera chip on → the camera takes over from the first frame (MotionStudio.CameraPanel.cs)
+        if (posed) MsPosedDone();
         MpStatusDirty();
     }
 
@@ -209,6 +217,7 @@ internal sealed partial class MotionStudio
         for (int i = 0; i <= _mpCopyCount; i++) if (_mpDancers[i] is { } d) MpDancerLetGo(d, reset, MpStopFade);
         _mpPosComp = null;
         _mpState = MpState.Idle;
+        _msPosed = false;
         MpMusicSync();
         MpStatusDirty();
     }
@@ -242,14 +251,8 @@ internal sealed partial class MotionStudio
         MpStatusDirty();
     }
 
-    // ── Freeze / Resume / Frame slider ────────────────────────────────────────────────────────────────────────────
-    private void MpFreeze()
-    {
-        if (!MpGroupActive) return;
-        MpFreezeAt(_mpFrameTouched ? _mpFrameT : MpSharedT());
-    }
-
-    // Freeze (or re-pose a frozen group) at shared time t (seconds into the part, snapped to a whole frame).
+    // ── Pause / Resume / Frame slider ─────────────────────────────────────────────────────────────────────────────
+    // Pause (or re-pose a paused group) at shared time t (seconds into the part, snapped to a whole frame).
     private void MpFreezeAt(float t)
     {
         if (!MpGroupActive) return;
@@ -267,6 +270,7 @@ internal sealed partial class MotionStudio
     {
         if (_mpState != MpState.Frozen) return;
         _mpState = MpState.Playing;
+        _msPosed = false;
         _mpT0 = MpNow - _mpFrozenT;
         _mpFrameTouched = false;
         MpClothOnAll("freeze -> resume");   // autoreset only (.Cloth.cs)
@@ -279,15 +283,21 @@ internal sealed partial class MotionStudio
     // everything there on release (MotionStudio.Seek.cs); Frozen: the held pose.
     private float MpFrameGet()
     {
+        if (!MpGroupActive) return _mpFrameTouched && MsIdleLen > 0f ? _mpFrameT / MsIdleLen : 0f;   // stopped: the hand
         float len = MpPartLen;
-        if (!MpGroupActive || len <= 0f) return 0f;
+        if (len <= 0f) return 0f;
         if (_mpState == MpState.Frozen) return _mpFrozenT / len;
         return (_mpFrameTouched ? _mpFrameT : MpSharedT()) / len;
     }
 
     private void MpFrameSet(float v)
     {
-        if (!MpGroupActive) return;
+        if (!MpGroupActive)
+        {
+            // Stopped: the knob follows the hand; the release poses everyone there, paused (MotionStudio.Seek.cs / .Pause.cs).
+            if (MsCanPose) { _mpFrameT = Math.Clamp(v, 0f, 1f) * MsIdleLen; _mpFrameTouched = true; _msSeekHeld = true; }
+            return;
+        }
         float t = MpSnapT(Math.Clamp(v, 0f, 1f) * MpPartLen);
         if (_mpState == MpState.Frozen) { _mpFrozenT = t; MpStatusDirty(); }   // re-posed by the 10 Hz tick
         else { _mpFrameT = t; _mpFrameTouched = true; _msSeekHeld = true; }     // seeks on release (.Seek.cs)

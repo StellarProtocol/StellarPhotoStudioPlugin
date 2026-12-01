@@ -5,27 +5,28 @@ using Stellar.Abstractions.Services;
 
 namespace Stellar.PhotoStudio;
 
-// Motion Studio — PLAY row 3 (approved addendum EXACT FRAME row + FREEZE/RESUME toggle, 2026-11-19; redesign §1):
-//   [‹ 28] [frame box 70] [› 28] muted "frame" (+ " · 60 fps" for a 60 FPS file) … right-aligned ONE 120 px toggle pill:
-//   "Freeze here" (Neutral) while playing / "Resume" (Primary) while frozen / recessed "Freeze here" with no group.
-// It replaced the old [Freeze here][Resume] pair: same 28 px row, so the window keeps its height.
+// Motion Studio — PLAY row 3 (approved addendum EXACT FRAME row 2026-11-19; Play / Pause 2026-12-02):
+//   [‹ 28] [frame box 70] [› 28] muted "frame" (+ " · 60 fps" for a 60 FPS file) … right-aligned muted hint for the state:
+//   stopped "pick a frame to pose" / playing "drag or type to jump" / paused "‹ › = one frame"; after a pose from stopped a
+//   green "✓ Posed at frame N" for ~3 s (MotionStudio.Pause.cs). The old "Freeze here / Resume" pill is gone: Pause is the
+//   primary PLAY pill now. Same 28 px row, so the window keeps its height.
 //
 // Frame box = the exact MMD frame of the group's reference file (Start offset included, so it equals MMD's timeline):
 // abs frame = _mpGroupStart + rel·fps, fps = _mpGroupFps (You's / the first dancer's file, 30 or 60 — .Fps.cs). Live while
 // playing; the string is rebuilt only when the frame number changes, and only when the window polls it (UI rate), never
 // per game frame. Typing + Enter → while playing, everyone (dancers, music, the MMD camera) jumps to that frame and plays
-// on (MsSeekTo, MotionStudio.Seek.cs); while frozen, everyone freezes exactly on it (MpFreezeAt). No group → the box shows
-// the part's start frame, locked.
+// on (MsSeekTo, MotionStudio.Seek.cs); while paused, everyone is posed exactly on it (MpFreezeAt); while stopped, everyone
+// is prepared and posed there, paused (MsPoseFromStopped). Stopped shows the part's start frame.
 // Typing vs the live re-seed: InputElement re-seeds the field whenever Get() changes, so from the first keystroke Get
 // returns the TYPED text (held until submit) instead of the live frame. OnChange ignores the echo of our own seed. The
 // framework calls Submit on Enter AND on blur; a submit with nothing typed is ignored, a typed one applies either way.
 //
-// ‹ / › = one frame back / forward: frozen → re-posed there; playing → everyone jumps one frame and plays on (MsSeekTo).
+// ‹ / › = one frame back / forward: paused → re-posed there; playing → everyone jumps one frame and plays on (MsSeekTo).
 // Round icon buttons: 28×28 Bubble r13 (RoundRadius) → Selectable{Bare}, Neutral fill on the panel, hover lighter; their
 // recessed twin while no group is on stage. Glyphs are plain-text "‹" / "›" ("›" renders in the game font, KB §6).
 internal sealed partial class MotionStudio
 {
-    private const float MpFrBoxW = 70f, MpFrStepW = 28f, MpFrToggleW = 120f;
+    private const float MpFrBoxW = 70f, MpFrStepW = 28f;
 
     private int _mpFrBoxKey = int.MinValue;
     private string _mpFrBoxText = "";
@@ -41,7 +42,7 @@ internal sealed partial class MotionStudio
     {
         if (_mpFrEditing)
         {
-            if (MpGroupActive) return _mpFrEdit;
+            if (MpGroupActive || MsCanPose) return _mpFrEdit;
             _mpFrEditing = false;   // the group ended while typing: back to the live value
         }
         int f = MpFrameNow();
@@ -52,7 +53,7 @@ internal sealed partial class MotionStudio
     private void MpFrameBoxChange(string? s)
     {
         s ??= "";
-        if (!MpGroupActive || (!_mpFrEditing && s == _mpFrBoxText)) return;   // locked, or the echo of our own seed
+        if (!(MpGroupActive || MsCanPose) || (!_mpFrEditing && s == _mpFrBoxText)) return;   // locked, or our own seed's echo
         _mpFrEditing = true;
         _mpFrEdit = s;
     }
@@ -69,7 +70,11 @@ internal sealed partial class MotionStudio
     // Absolute frame `frame` (clamped to the part on stage): playing → everyone jumps there and plays on; frozen → freezes on it.
     private void MpFrameJump(int frame)
     {
-        if (!MpGroupActive) return;
+        if (!MpGroupActive)   // stopped: pose everyone on that frame, paused (MotionStudio.Pause.cs)
+        {
+            if (MsCanPose) MsPoseFromStopped(Math.Clamp(frame - _mpStart, 0, Math.Max(0, _mpEnd - _mpStart)) / (float)_mpRefFps);
+            return;
+        }
         int rel = Math.Clamp(frame - _mpGroupStart, 0, _mpGroupEnd - _mpGroupStart);
         if (_mpState == MpState.Playing) { MsSeekTo(rel / (float)_mpGroupFps, "frame box"); return; }
         MpFreezeAt(rel / (float)_mpGroupFps);
@@ -104,22 +109,15 @@ internal sealed partial class MotionStudio
     }
 
     // ── layout ────────────────────────────────────────────────────────────────────────────────────────────────────
-    private HudElement MpFrameRow()
+    private HudElement MpFrameRow() => new RowElement(new HudElement[]
     {
-        const float tw = MpFrToggleW - MpPillInset;   // 96 px label box: "Freeze here" bold 13 ≈ 82 px (house: label + 24)
-        return new RowElement(new HudElement[]
-        {
-            MpFrameStepBtn(0, "‹", -1),
-            new CellElement(new InputElement(MpFrameBoxGet, MpFrameBoxSubmit, MpFrBoxW, MpFrameBoxChange)
-                { SingleLine = true, Locked = () => !MpGroupActive }, Width: MpFrBoxW),
-            MpFrameStepBtn(1, "›", +1),
-            MsFill(new TextElement(MpFrameFpsText, Color: () => MutedColor())),   // fills the rest: the pill sits at the right edge
-            MpPillCell(new ConditionalElement(() => _mpState == MpState.Frozen,
-                PrimaryButton(() => L("ms.play.resume"), MpResume, tw),
-                PillOrRecessed(() => MpGroupActive, NeutralButton(() => L("ms.play.freeze"), MpFreeze, tw),
-                    () => L("ms.play.freeze"), PanelColor, tw)), MpFrToggleW),
-        }, Gap: MpRowGap);
-    }
+        MpFrameStepBtn(0, "‹", -1),
+        new CellElement(new InputElement(MpFrameBoxGet, MpFrameBoxSubmit, MpFrBoxW, MpFrameBoxChange)
+            { SingleLine = true, Locked = () => !(MpGroupActive || MsCanPose) }, Width: MpFrBoxW),
+        MpFrameStepBtn(1, "›", +1),
+        new TextElement(MpFrameFpsText, Color: () => MutedColor(), NoWrap: true),
+        MsFrameHintCell(),   // the state's hint, right-aligned; "✓ Posed at frame N" for ~3 s (MotionStudio.Pause.cs)
+    }, Gap: MpRowGap);
 
     // House round icon button (28×28, r13) or its recessed twin while no group is on stage.
     private HudElement MpFrameStepBtn(int k, string glyph, int dir) => new CellElement(new ConditionalElement(

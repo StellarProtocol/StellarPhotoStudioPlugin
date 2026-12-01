@@ -7,12 +7,15 @@ namespace Stellar.PhotoStudio;
 
 // Motion Studio — PLAY panel (prototype §1 / §5a-b), right column top. Caption hint "everyone in sync" + the CURRENT play
 // hotkey binding (nothing while unbound — all hotkeys ship unbound).
-//   row 1  big 36 px "▶ Play all" (Primary, fills) · Stop (96, recessed while idle; reads Cancel during a count-in / load)
-//   row 2  timeline: current time · slider over the part on stage (drag = scrub, re-poses everyone) · part length
-//   row 3  ‹ exact-frame box › "frame" … Freeze here / Resume toggle (MotionStudio.FrameRow.cs)
+//   row 1  big 36 px Play toggle (Primary, fills): "▶ Play all" / "⏸ Pause" / "▶ Resume" / "▶ Play from here"
+//          (MotionStudio.Pause.cs) · Stop (96, recessed while idle; reads Cancel during a count-in / load)
+//   row 2  timeline: current time · slider over the part (playing: drop = seek, .Seek.cs; paused: re-poses everyone;
+//          stopped: drop = pose everyone there, paused) · part length
+//   row 3  ‹ exact-frame box › "frame" … the state's hint (MotionStudio.FrameRow.cs)
 //   row 4  chips Loop (default OFF, not saved) · Hide window · Count-in pill dropdown (MotionStudio.Start.cs)
-// The ▶ is Photo Studio's own pre-drawn play glyph (Resources/icons/<px>/play.png), tinted with the pill label colour —
-// "▶" as text is not trusted in a bold pill label (KB §6 glyph list).
+// The ▶ / ⏸ are Photo Studio's own pre-drawn glyphs (Resources/icons/<px>/play.png, pause.png — the Pose panel's pair,
+// hinted per size by tools/icons/gen-studio-icons.py), tinted with the pill label colour — "▶" as text is not trusted
+// in a bold pill label and the font has no "⏸" (KB §6 glyph list).
 // Fixed cells summing to the panel's inner width (376), so a label change never moves a neighbour.
 internal sealed partial class MotionStudio
 {
@@ -24,19 +27,24 @@ internal sealed partial class MotionStudio
     private readonly MpText _msNowText = new(), _msLenText = new();
 
     // ── play glyph ────────────────────────────────────────────────────────────────────────────────────────────────
+    // ▶ normally, ⏸ while playing. Both cached per scale so the polled Func hands back the SAME array (ImageElement.Live).
     private float _msPlayScale = -1f;
-    private byte[]? _msPlayPicked;
+    private byte[]? _msPlayPicked, _msPausePicked;
 
     private byte[]? MsPlayPng()
     {
         var fw = _services.Framework;
         float scale = fw.CanvasWidth > 1 && fw.ScreenWidth > 0 ? (float)fw.ScreenWidth / fw.CanvasWidth : 1f;
-        if (scale == _msPlayScale && _msPlayPicked != null) return _msPlayPicked;
-        _msPlayScale = scale;
-        float want = MsPlayGlyph * scale;
-        int pick = MsPlaySizes[^1];
-        foreach (int s in MsPlaySizes) if (s >= want - 0.05f) { pick = s; break; }
-        return _msPlayPicked = CachedRes("Stellar.PhotoStudio.icons." + Inv(pick) + ".play.png") ?? _msPlayPicked;
+        if (scale != _msPlayScale || _msPlayPicked == null)
+        {
+            _msPlayScale = scale;
+            float want = MsPlayGlyph * scale;
+            int pick = MsPlaySizes[^1];
+            foreach (int s in MsPlaySizes) if (s >= want - 0.05f) { pick = s; break; }
+            _msPlayPicked = CachedRes("Stellar.PhotoStudio.icons." + Inv(pick) + ".play.png") ?? _msPlayPicked;
+            _msPausePicked = CachedRes("Stellar.PhotoStudio.icons." + Inv(pick) + ".pause.png") ?? _msPausePicked;
+        }
+        return _mpState == MpState.Playing ? _msPausePicked : _msPlayPicked;
     }
 
     // ── big pills (36 px, r17, bold 15) ───────────────────────────────────────────────────────────────────────────
@@ -71,7 +79,8 @@ internal sealed partial class MotionStudio
 
     // ── texts ─────────────────────────────────────────────────────────────────────────────────────────────────────
     private string MsNowText() => MpTimeCached(_msNowText,
-        MpGroupActive ? (int)MathF.Round(MpSharedT() * _mpGroupFps) : 0, MpGroupActive ? _mpGroupFps : _mpRefFps);
+        MpGroupActive ? (int)MathF.Round(MpSharedT() * _mpGroupFps) : _mpFrameTouched ? (int)MathF.Round(_mpFrameT * _mpRefFps) : 0,
+        MpGroupActive ? _mpGroupFps : _mpRefFps);
 
     private string MsLenText() => MpGroupActive
         ? MpTimeCached(_msLenText, _mpGroupEnd - _mpGroupStart, _mpGroupFps)
@@ -95,13 +104,13 @@ internal sealed partial class MotionStudio
     private HudElement MsPlayPanel()
     {
         const float pl = MsPlayW - MpPillInset, sl = MsStopW - MpPillInset;
-        Func<string> play = () => L("ms.play.playAll"), stop = () => L("ms.play.stop"), cancel = () => L("ms.play.cancel");
-        return SectionPanel(() => L("ms.play.cap"), MsPlayHint,
+        Func<string> play = MsPrimaryLabel, stop = () => L("ms.play.stop"), cancel = () => L("ms.play.cancel");
+        return SectionPanel(() => L("ms.play.cap"), MsPlayCaptionHint,
             new RowElement(new HudElement[]
             {
                 // Recessed during a count-in too; the Stop slot reads Cancel while counting or loading (same width).
-                MpPillCell(new ConditionalElement(() => MpCanPlay && !MpCounting,
-                    MsBigPill(play, PrimaryFill, PrimaryText, MpPlayAllStart, pl, glyph: true),
+                MpPillCell(new ConditionalElement(() => MsPrimaryEnabled,
+                    MsBigPill(play, PrimaryFill, PrimaryText, MsPrimaryClick, pl, glyph: true),
                     MsBigRecessed(play, pl, glyph: true)), MsPlayW),
                 MpPillCell(new ConditionalElement(() => _mpState == MpState.Loading || MpCounting,
                     MsBigPill(cancel, NeutralFill, NeutralText, MpCancelAny, sl),
@@ -115,7 +124,7 @@ internal sealed partial class MotionStudio
                     new SpacerElement(0f, PillHeight),   // the row's height strut rides in the time cell
                     new TextElement(MsNowText, Color: () => MutedColor(), Width: MsTimeW, NoWrap: true),
                 }, Gap: 0.01f), Width: MsTimeW),
-                new CellElement(new SliderElement(MpFrameGet, MpFrameSet, 0f, 1f, () => MpGroupActive)
+                new CellElement(new SliderElement(MpFrameGet, MpFrameSet, 0f, 1f, () => MpGroupActive || MsCanPose)
                     { SquareHandle = true, HandleSize = 14f }, Weight: 1f),
                 new CellElement(new TextElement(MsLenText, Color: () => MutedColor(), Width: MsTimeW, Align: TextAlign.Right,
                     NoWrap: true), Width: MsTimeW),
