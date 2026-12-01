@@ -139,10 +139,11 @@ internal sealed partial class MotionStudio
         if (MpBusyOther) return;
         // A Motion fixes re-conversion (MotionStudio.Fixes.cs) may have produced this very clip while we waited.
         if (MpCached(next.Key) is { } hit) { next.Done = hit; MpStatusDirty(); MpPumpLoad(); return; }
+        int epoch = _mpEpoch.Value;   // a Cancel / Stop before it finishes makes its result stale (MotionStudio.Stop.cs)
         var job = new ApVmdJob { Name = "mp" + (++_mpSeq), VmdPath = next.File.Path, LayerPaths = next.Layers, Start = next.Start, End = next.End,
                                  TposeDeg = next.Tpose, Fps = next.Fps, PartialUp = next.PartialUp, PartialAlign = next.PartialAlign, LegFollow = next.Legs,
                                  BeastFour = next.BeastFour,
-                                 Done = MpJobDone };
+                                 Done = (j, c) => MpJobDone(j, c, epoch) };   // one closure per conversion (cold)
         MpSkirtJob(job, next.Skirt);
         var rig = MpRigFor(next, job);
         _mpJob = job;
@@ -161,9 +162,18 @@ internal sealed partial class MotionStudio
     }
 
     // MAIN THREAD (ApVmdFinish). Not called for a cancelled job.
-    private void MpJobDone(ApVmdJob job, ApClip? clip)
+    private void MpJobDone(ApVmdJob job, ApClip? clip, int epoch)
     {
         if (job != _mpJob) return;
+        if (!_mpEpoch.IsCurrent(epoch))
+        {
+            // Queued before a Stop / Cancel that somehow didn't cancel it: never start a group from it.
+            _mpJob = null; _mpJobNeed = null;
+            MpDropStaleClip(job, clip);
+            MpStageLog($"load: {job.Name} finished after a Stop / Cancel — dropped");
+            if (_mpState == MpState.Loading) MpCancel();
+            return;
+        }
         var n = _mpJobNeed!;
         _mpJob = null; _mpJobNeed = null;
         if (clip == null || !_apVmdInfo.TryGetValue(job.Name, out var info))
@@ -193,6 +203,7 @@ internal sealed partial class MotionStudio
     private void MpCancel()
     {
         if (_mpState != MpState.Loading) return;
+        _mpEpoch.Bump();   // anything this load queued is stale now (MotionStudio.Stop.cs)
         if (_mpJob != null) { ApVmdCancel(_mpJob); _mpJob = null; _mpJobNeed = null; }
         MpClearNeeds();
         _mpState = MpState.Idle;

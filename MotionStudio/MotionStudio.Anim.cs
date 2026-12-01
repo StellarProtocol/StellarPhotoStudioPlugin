@@ -59,53 +59,61 @@ internal sealed partial class MotionStudio
     // Take our clip off a dancer. Never stops layer 0 (see header). reset = hand the body back to the game's own state
     // (configured by mpcfg reset): used on Stop / a new pick / shutdown, NOT when You walked away — there the game is
     // already driving locomotion and ResetAction / PlayCurrentState would restart (snap) the state it is in.
-    private void MpRelease(MpDancer d, float fade, bool reset)
+    // Returns what happened, for the per-dancer Stop log line (MotionStudio.Stop.cs) — a reset that fails on one copy
+    // (e.g. no AnimComp on an ECS clone) used to be visible only in the diagnostics trace.
+    private string MpRelease(MpDancer d, float fade, bool reset)
     {
         uint uid = d.Uid;
         ushort layer = _mpPlayLayer;
+        string r = "released";
         if (uid != 0)
         {
-            if (layer != 0) { try { ApStopLayer(uid, layer, fade); } catch (Exception ex) { ApLine($"stop layer {layer} failed {ApMsg(ex)}"); } }
+            if (layer != 0) { try { ApStopLayer(uid, layer, fade); } catch (Exception ex) { r = $"stop layer {layer} failed {ApMsg(ex)}"; ApLine(r); } }
             else _apLayerClip.Remove((uid, 0));   // a later clip free must not stop the game's base layer either
         }
-        if (reset) MpResetModel(d);
+        return reset ? r + ", " + MpResetModel(d) : r + ", no reset";
     }
 
-    private void MpResetModel(MpDancer d)
+    // Cold (Stop / pick / shutdown): allocates the outcome string.
+    private string MpResetModel(MpDancer d)
     {
-        if (_mpReset == MpReset.None) return;
+        if (_mpReset == MpReset.None) return "reset off";
         // Fresh: You from PlayerEnt, a copy from its own model (never a model cached from an earlier copy).
         ApModel? m = d.IsYou ? (ApPlayerEntity() == null ? null : ApResolveModel(clone: false))
                              : d.Model == null ? null : ApModelOf(d.Model);
-        if (m == null) return;
+        if (m == null) return "reset: NO MODEL";
+        string r = "reset";
         if (_mpReset is MpReset.Action or MpReset.Both)
         {
             try
             {
                 var mgr = ApSingleton(ApAnimMgr);
-                if (mgr != null)
+                if (mgr == null) r += " action: NO MANAGER";
+                else
                 {
                     _mpResetActionMi ??= ApFindMethod(mgr.GetType(), "ResetAction", 2, ApInst, "ZModel");
-                    if (_mpResetActionMi == null) ApLine("ResetAction(ZModel,bool) not found");
-                    else { _mpResetActionMi.Invoke(mgr, new object[] { m.Model, false }); ApLine("ResetAction(model, false) ok"); }
+                    if (_mpResetActionMi == null) { ApLine("ResetAction(ZModel,bool) not found"); r += " action: NOT FOUND"; }
+                    else { _mpResetActionMi.Invoke(mgr, new object[] { m.Model, false }); ApLine("ResetAction(model, false) ok"); r += " action ok"; }
                 }
             }
-            catch (Exception ex) { ApLine($"ResetAction failed {ApMsg(ex)}"); }
+            catch (Exception ex) { ApLine($"ResetAction failed {ApMsg(ex)}"); r += " action FAILED " + ApMsg(ex); }
         }
         if (_mpReset is MpReset.Current or MpReset.Both)
         {
             try
             {
                 var ac = ApGet(m.Model, "AnimComp");   // ZModel.AnimComp (abstract on ZModel, declared AnimCompBase)
-                if (ac == null) { ApLine("AnimComp null"); return; }
+                if (ac == null) { ApLine("AnimComp null"); return r + " · current: ANIMCOMP NULL"; }
                 var t = ac.GetType();
                 if (t != _mpPlayCurType) { _mpPlayCurType = t; _mpPlayCurMi = ApFindMethod(t, "PlayCurrentState", 2, ApInst, "Boolean"); }
-                if (_mpPlayCurMi == null) { ApLine("PlayCurrentState(bool,bool) not found"); return; }
+                if (_mpPlayCurMi == null) { ApLine("PlayCurrentState(bool,bool) not found"); return r + " · current: NOT FOUND on " + t.Name; }
                 _mpPlayCurMi.Invoke(ac, new object[] { false, false });
                 ApLine("AnimComp.PlayCurrentState(false, false) ok");
+                r += " · current ok (" + t.Name + ")";
             }
-            catch (Exception ex) { ApLine($"PlayCurrentState failed {ApMsg(ex)}"); }
+            catch (Exception ex) { ApLine($"PlayCurrentState failed {ApMsg(ex)}"); r += " · current FAILED " + ApMsg(ex); }
         }
+        return r;
     }
 
     // ── target readiness ──────────────────────────────────────────────────────────────────────────────────────────

@@ -39,6 +39,7 @@ internal sealed partial class MotionStudio
     private int   _mpCountIdx = 2;      // index into MpCountValues (persisted as seconds; default 5 s)
     private bool  _mpHideWin = true;    // Hide window chip (persisted)
     private float _mpCountEnd;          // framework-clock deadline of the running count-in; 0 = no count
+    private int   _mpCountEpoch;        // _mpEpoch when the count started: a Stop since then means it never starts (.Stop.cs)
     private bool  _mpHidByPlay;         // WE hid the window for a Play all → bring it back on Stop / Cancel
     private string _mpBadgeSub = "";    // "<first dancer's motion> · F7 to cancel", built once per count (+ language)
     private int _mpBadgeGen = int.MinValue;
@@ -105,6 +106,7 @@ internal sealed partial class MotionStudio
         _mpBadgeSub = MpBadgeText();
         _mpBadgeGen = _msLangGen;
         _mpCountEnd = MpNow + sec;
+        _mpCountEpoch = _mpEpoch.Value;
         _mpBadge?.SetVisible(true);
         MpStatusDirty();
         MpStageLog($"count-in {sec} s (hide window {_mpHideWin})");
@@ -126,6 +128,13 @@ internal sealed partial class MotionStudio
         _mpCountEnd = 0f;
         _mpBadge?.SetVisible(false);
         MpStatusDirty();
+        if (!_mpEpoch.IsCurrent(_mpCountEpoch))   // a Stop / Cancel came in during the count: start nothing
+        {
+            _mpCountResume = false;
+            MpStageLog("count-in: stopped during the count — not starting");
+            MpShowBack();
+            return;
+        }
         if (!_mpCountResume) { MpPlayAllNow(); return; }
         _mpCountResume = false;   // Play from here (MotionStudio.Pause.cs): the posed group plays on from its time
         if (_mpState == MpState.Frozen) MpResume(); else MpShowBack();

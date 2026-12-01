@@ -209,33 +209,25 @@ internal sealed partial class MotionStudio
         if (MpGroupActive) MpStopGroup(reset: true);
     }
 
-    private void MpStopGroup(bool reset)
-    {
-        MpCamExit("stop", final: false);   // MMD camera released with the group (MotionStudio.Camera.cs)
-        MpDriveStop();   // no scrub may run after this
-        MsSwapDropAll(); // pending file swaps end with the group (MotionStudio.HotSwap.cs)
-        for (int i = 0; i <= _mpCopyCount; i++) if (_mpDancers[i] is { } d) MpDancerLetGo(d, reset, MpStopFade);
-        _mpPosComp = null;
-        _mpState = MpState.Idle;
-        _msPosed = false;
-        MpMusicSync();
-        MpStatusDirty();
-    }
-
-    // Take one dancer off the stage. reset only matters when a PlayClip was actually sent (Laid).
-    private void MpDancerLetGo(MpDancer d, bool reset, float fade = MpStopFade)
+    // Take one dancer off the stage; returns what happened (the Stop log line, MotionStudio.Stop.cs). reset only matters
+    // when a PlayClip was actually sent (Laid) — except on Stop (stop: true), where a ready COPY is reset even without
+    // Laid: Stop must leave every copy idle, and on an idle copy the reset is a no-op replay of its own state.
+    private string MpDancerLetGo(MpDancer d, bool reset, float fade = MpStopFade, bool stop = false)
     {
         d.Need = null;
         MsSwapDrop(d);      // a file swap queued / converting for it (MotionStudio.HotSwap.cs)
         MpFaceRelease(d);   // normal face + auto-blink back (before the model may be recycled)
-        if (d.Clip == null) return;
-        if (d.Laid)
+        if (d.Clip == null) return "not on stage";
+        string r = "nothing sent";
+        bool resetIt = reset && (d.Laid || (stop && !d.IsYou && d.Ready && d.Uid != 0));
+        if (d.Laid || resetIt)
         {
-            try { MpRelease(d, fade, reset); }
-            catch (Exception ex) { _services.Log.Warning($"[MotionStudio] release: {ex.Message}"); }
+            try { r = MpRelease(d, fade, resetIt); }
+            catch (Exception ex) { r = "release failed: " + ApMsg(ex); _services.Log.Warning($"[MotionStudio] release: {ex.Message}"); }
         }
         d.Clip = null; d.Driven = false; d.Laid = false; d.LastNorm = -1f;
         if (d.IsYou) _mpPosComp = null;
+        return r;
     }
 
     // A dancer left (pick / ✕ / walked away): the group ends when nobody is left on stage.
@@ -243,6 +235,7 @@ internal sealed partial class MotionStudio
     {
         if (MpGroupActive && MpOnStage() == 0)
         {
+            _mpEpoch.Bump();   // the group ended: work queued for it is stale (MotionStudio.Stop.cs)
             MpDriveStop();
             _mpState = MpState.Idle;
             MpMusicSync();
@@ -379,6 +372,7 @@ internal sealed partial class MotionStudio
     // dispose the probe's dispose right after leaks them on purpose — never free under a live ECS).
     private void MpShutdown()
     {
+        _mpEpoch.Bump();    // nothing queued before logout / dispose may start a clip afterwards (MotionStudio.Stop.cs)
         MpCullShutdown();   // culling levers back (LOD thresholds, bounds) while the models still exist (.Cull.cs)
         MpCamExit("logout / dispose", final: true);   // never leave the camera captured (blend restored now: no tick follows)
         MpHideShutdown();   // HIDE ME: your model drawn again (DEFAULT) while it still exists (.HideMe.cs)

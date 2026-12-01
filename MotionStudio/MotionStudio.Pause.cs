@@ -68,6 +68,7 @@ internal sealed partial class MotionStudio
         _mpBadgeSub = MpBadgeText();
         _mpBadgeGen = _msLangGen;
         _mpCountEnd = MpNow + sec;
+        _mpCountEpoch = _mpEpoch.Value;
         _mpBadge?.SetVisible(true);
         MpStatusDirty();
         MpStageLog($"count-in {sec} s → play from {MpTime(_mpFrozenT)}");

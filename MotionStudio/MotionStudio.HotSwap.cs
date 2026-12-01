@@ -82,9 +82,10 @@ internal sealed partial class MotionStudio
             if (d?.Swap is not { } n) continue;
             d.Swap = null; _msSwapQueued--;
             if (MpCached(n.Key) is { } hit) { MsSwapApply(d, hit); continue; }   // a Motion fixes job made it meanwhile
+            int epoch = _mpEpoch.Value;   // a Stop before it finishes makes its result stale (MotionStudio.Stop.cs)
             var job = new ApVmdJob { Name = "mp" + (++_mpSeq), VmdPath = n.File.Path, LayerPaths = n.Layers, Start = n.Start, End = n.End,
                                      TposeDeg = n.Tpose, Fps = n.Fps, PartialUp = n.PartialUp, PartialAlign = n.PartialAlign,
-                                     LegFollow = n.Legs, BeastFour = n.BeastFour, Done = MsSwapDone };
+                                     LegFollow = n.Legs, BeastFour = n.BeastFour, Done = (j, c) => MsSwapDone(j, c, epoch) };
             MpSkirtJob(job, n.Skirt);
             var rig = MpRigFor(n, job);
             _msSwapJob = job; _msSwapFor = d; _msSwapNeed = n;
@@ -103,9 +104,16 @@ internal sealed partial class MotionStudio
     }
 
     // MAIN THREAD (ApVmdFinish). Not called for a cancelled job.
-    private void MsSwapDone(ApVmdJob job, ApClip? clip)
+    private void MsSwapDone(ApVmdJob job, ApClip? clip, int epoch)
     {
         if (job != _msSwapJob) return;
+        if (!_mpEpoch.IsCurrent(epoch))   // the group it was for was stopped meanwhile: never apply it to a dancer
+        {
+            _msSwapJob = null; _msSwapFor = null; _msSwapNeed = null;
+            MpDropStaleClip(job, clip);
+            MpStageLog($"swap: {job.Name} finished after a Stop — dropped");
+            return;
+        }
         var d = _msSwapFor!;
         var n = _msSwapNeed!;
         _msSwapJob = null; _msSwapFor = null; _msSwapNeed = null;
