@@ -716,6 +716,8 @@
   "ms.clone.failSub": "Gagal memuat pemain ini · coba lagi",
   "ms.clone.failNote": "Gagal memuat {0} · coba lagi",
   "ms.mon.title": "Tambah monster",
+  "ms.mon.experimental": "EKSPERIMENTAL",
+  "ms.mon.hintPartly": "Banyak monster hanya menari sebagian atau tidak sama sekali",
   "ms.mon.search": "Cari",
   "ms.mon.searchHint": "hanya kamu yang melihat monsternya",
   "ms.mon.placeholder": "nama monster",

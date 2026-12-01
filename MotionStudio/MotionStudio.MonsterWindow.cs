@@ -8,7 +8,8 @@ namespace Stellar.PhotoStudio;
 // (_scratch\prototypes\motion-player-add-monster.html). Built like the Clone player window (.CloneWindow.cs): 400 px,
 // opened from the STAGE "Add monster…" pill centred on the Motion Player and in front (WindowCenterer.OpenCentred):
 //   ToolHeader  40 px accent tile + pre-drawn diamond glyph (tools/icons/gen-monster-icon.py), "Add monster", status
-//               "855 monsters · N tried" / "Added <name> as Copy N" green ~3 s / "Stage is full (20) · remove a copy first"
+//               + amber "EXPERIMENTAL" chip; status: muted "Many monsters dance only partly or not at all" when idle /
+//               "855 monsters · N tried" while an add runs / "Added <name> as Copy N" green ~3 s / "Stage is full (20) · …"
 //   SEARCH      "only you see the monster": text input (placeholder "monster name", filters as you type), chips All /
 //               Dances, right muted "N match" (search or Dances on) / "855 monsters"; 3rd row "Beasts" · segmented
 //               [Stand up | Four legs] · round "?" (addendum BEAST POSE SWITCH, prototype motion-player-beast-toggle.html)
@@ -174,7 +175,9 @@ internal sealed partial class MotionStudio
         if (_mpmAll == null) { s = _mpmBuildFailed ? MpmUnavailNote : MpmLoadingNote; tone = _mpmBuildFailed ? 2 : 0; }
         else if (_mpmDoneFor != 0 && MpNow - _mpmDoneAt < MpmAddedNoteSec) { s = _mpmDoneNote; tone = 1; }
         else if (MpStageUsed >= MpMaxCopies) s = MpcFullNote;   // same line as Clone player / the Motion Player header
-        else s = _mpmIdleNote;
+        // Nothing in progress: the muted "many monsters dance only partly" hint (addendum EXPERIMENTAL 2026-12-02);
+        // while an add runs, the counts line as before.
+        else s = MpMonBusy ? _mpmIdleNote : L("ms.mon.hintPartly");
         _mpmStatus = s;
         _mpmTone = tone;
     }
@@ -201,8 +204,7 @@ internal sealed partial class MotionStudio
     // Fixed height in every state: the MONSTERS list and its message box are the same height.
     private HudElement BuildMonsterRoot() => new ColumnElement(new HudElement[]
     {
-        ToolHeader(AccentIconBox(MpmIconPng, ToolIconSize, ToolGlyphSize), () => L("ms.mon.title"),
-            new TextElement(() => _mpmStatus, Color: () => MpmStatusColor(), NoWrap: true) { Ellipsize = true }),
+        MpmHeader(),
         SectionPanel(() => L("ms.mon.search"), () => L("ms.mon.searchHint"),
             new RowElement(new HudElement[]
             {
@@ -226,6 +228,37 @@ internal sealed partial class MotionStudio
             }, Gap: MpRowGap)),
         SectionPanel(() => L("ms.mon.monsters"), () => L("ms.mon.monstersHint"), MpmListBody()),   // MotionStudio.MonsterRows.cs
     }, Gap: 8f);
+
+    // ToolHeader (Style.cs) with an amber "EXPERIMENTAL" chip right of the title (addendum 2026-12-02). Always shown, so the
+    // title never moves between states. Chip: 20 px high (strut, no vertical padding), r9 (side/2 − 1), bold 11, theme-live
+    // Caution — label in Caution (contrast-checked) on Caution@0.18 over the window background (the header sits on the
+    // window, not on a SectionPanel). It hugs its label (MaxWidth only guards the parent-cap collapse), so CJK stays short.
+    private const float MpmExpChipH = 20f;
+
+    private ColorRgba MpmExpFill() => Over(MsCaution() with { A = 0.18f }, Menu.MenuBackground);
+
+    private HudElement MpmHeader() => new RowElement(new HudElement[]
+    {
+        AccentIconBox(MpmIconPng, ToolIconSize, ToolGlyphSize),
+        new ColumnElement(new HudElement[]
+        {
+            new RowElement(new HudElement[]
+            {
+                new TextElement(() => L("ms.mon.title"), Color: () => TextColor(), Emphasis: true, NoWrap: true),
+                new BubbleElement(new RowElement(new HudElement[]
+                {
+                    new SpacerElement(0f, MpmExpChipH),   // height strut
+                    new TextElement(() => L("ms.mon.experimental"), Color: () => MsRateAmber(MpmExpFill()), NoWrap: true,
+                        FontSize: 11) { Bold = true, CenterCaps = true },
+                }, Gap: 0.01f))
+                {
+                    FillColorFn = () => MpmExpFill(), CornerRadius = RoundRadius(MpmExpChipH), PaddingX = 7f, PaddingY = 0f,
+                    MaxWidth = 140f,
+                },
+            }, Gap: 6f),
+            new TextElement(() => _mpmStatus, Color: () => MpmStatusColor(), NoWrap: true) { Ellipsize = true },
+        }, Gap: 2f),
+    }, Gap: 10f);
 
     // TabChip (Style.cs) with a catalog KEY: the label is resolved at draw time (live language switch) and ellipsized in
     // its fixed cell. Same two-pill on/off swap and colours as TabChip.

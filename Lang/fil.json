@@ -716,6 +716,8 @@
   "ms.clone.failSub": "Hindi ma-load ang player na ito · subukan ulit",
   "ms.clone.failNote": "Hindi ma-load ang {0} · subukan ulit",
   "ms.mon.title": "Magdagdag ng halimaw",
+  "ms.mon.experimental": "EKSPERIMENTAL",
+  "ms.mon.hintPartly": "Maraming halimaw ang bahagya lang o hindi sumasayaw",
   "ms.mon.search": "Hanapin",
   "ms.mon.searchHint": "ikaw lang ang nakakakita ng halimaw",
   "ms.mon.placeholder": "pangalan ng halimaw",

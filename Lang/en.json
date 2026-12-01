@@ -716,6 +716,8 @@
   "ms.clone.failSub": "Couldn't load this player · try again",
   "ms.clone.failNote": "Couldn't load {0} · try again",
   "ms.mon.title": "Add monster",
+  "ms.mon.experimental": "EXPERIMENTAL",
+  "ms.mon.hintPartly": "Many monsters dance only partly or not at all",
   "ms.mon.search": "Search",
   "ms.mon.searchHint": "only you see the monster",
   "ms.mon.placeholder": "monster name",

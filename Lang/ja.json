@@ -716,6 +716,8 @@
   "ms.clone.failSub": "このプレイヤーを読み込めませんでした · もう一度お試しください",
   "ms.clone.failNote": "{0} を読み込めませんでした · もう一度お試しください",
   "ms.mon.title": "モンスターを追加",
+  "ms.mon.experimental": "実験的",
+  "ms.mon.hintPartly": "多くのモンスターは一部しか踊らないか、まったく踊りません",
   "ms.mon.search": "検索",
   "ms.mon.searchHint": "モンスターは自分にだけ見えます",
   "ms.mon.placeholder": "モンスター名",

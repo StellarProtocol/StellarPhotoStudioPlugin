@@ -716,6 +716,8 @@
   "ms.clone.failSub": "โหลดผู้เล่นคนนี้ไม่ได้ · ลองอีกครั้ง",
   "ms.clone.failNote": "โหลด {0} ไม่ได้ · ลองอีกครั้ง",
   "ms.mon.title": "เพิ่มมอนสเตอร์",
+  "ms.mon.experimental": "ทดลอง",
+  "ms.mon.hintPartly": "มอนสเตอร์หลายตัวเต้นได้แค่บางส่วนหรือไม่เต้นเลย",
   "ms.mon.search": "ค้นหา",
   "ms.mon.searchHint": "มีแค่คุณที่เห็นมอนสเตอร์",
   "ms.mon.placeholder": "ชื่อมอนสเตอร์",

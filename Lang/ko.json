@@ -716,6 +716,8 @@
   "ms.clone.failSub": "이 플레이어를 불러오지 못했습니다 · 다시 시도하세요",
   "ms.clone.failNote": "{0}을(를) 불러오지 못했습니다 · 다시 시도하세요",
   "ms.mon.title": "몬스터 추가",
+  "ms.mon.experimental": "실험적",
+  "ms.mon.hintPartly": "많은 몬스터가 일부만 춤추거나 전혀 추지 않아요",
   "ms.mon.search": "검색",
   "ms.mon.searchHint": "몬스터는 나에게만 보입니다",
   "ms.mon.placeholder": "몬스터 이름",
