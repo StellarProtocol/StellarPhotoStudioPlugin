@@ -43,6 +43,7 @@ internal sealed partial class MotionStudio
                                        // MotionStudio.Layers.cs); part of the clip key
         public MpNeed? Need;           // the clip this dancer waits for while the group loads
         public MpClip? Clip;           // the clip it plays in the group on stage (null = not in it)
+        public MpNeed? Swap;           // new file set picked WHILE playing, queued for conversion (MotionStudio.HotSwap.cs)
         public bool Driven;            // driven right now (You: false once you walked away)
         public bool Laid;              // its first PlayClip (SetAnimatorLayerData + fade-in) was sent
         public float LastNorm = -1f;   // last normTime sent (skip unchanged)
@@ -239,8 +240,10 @@ internal sealed partial class MotionStudio
         d.Motion = f;
         d.MotionIdx = f == null ? 0 : option;
         _mpErr = "";
-        // A dancer on stage stops on a new pick (back to idle); the next Play all picks the new motion up.
-        if (d.Clip != null) { MpDancerLetGo(d, reset: true); MpAfterGroupChange(); }
+        // Playing: the dancer keeps dancing and switches to the new motion in step once it's converted (MotionStudio.
+        // HotSwap.cs). Otherwise (frozen / Stand still / file not readable) it stops (back to idle) and the next Play all
+        // picks the new motion up.
+        if (d.Clip != null && !MsHotSwap(d)) { MpDancerLetGo(d, reset: true); MpAfterGroupChange(); }
         MpPartRecalc();
         if (f?.Last == MpBad) MpFailBadFile(f);
         MpStatusDirty();

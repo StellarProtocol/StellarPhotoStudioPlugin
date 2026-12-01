@@ -11,8 +11,9 @@ namespace Stellar.PhotoStudio;
 // later layer REPLACES only the bone / morph tracks it contains (Vmd/VmdLayers.cs) — so the clip AND the face tracks the
 // Face chip drives (MpClip.Face = VmdFace.Bake of the merged motion) come from the merge.
 // Cache: the clip key appends the ordered layer list (path + mtime + size each; MpLayersKey) — "" without layers, so
-// layer-free keys (and their cached clips) are unchanged. A layer change lets only THAT dancer go (back to idle) and
-// re-converts only its own (dance + layers) set at the next Play all; every other cached clip stays.
+// layer-free keys (and their cached clips) are unchanged. A layer change re-converts only THAT dancer's (dance + layers)
+// set: while playing it switches in step without stopping (MotionStudio.HotSwap.cs), otherwise it goes back to idle until
+// the next Play all; every other cached clip stays.
 internal sealed partial class MotionStudio
 {
     private const int MsMaxLayers = SongPlan.MaxLayers;   // 3
@@ -56,13 +57,14 @@ internal sealed partial class MotionStudio
         MsDancerFilesChanged(d);
     }
 
-    // Same rule as a dance pick (MpPickMotion): a running load is cancelled, a dancer on stage goes back to idle and picks
+    // Same rule as a dance pick (MpPickMotion): a running load is cancelled; while playing, a dancer on stage keeps dancing
+    // and switches to its new set in step once converted (MotionStudio.HotSwap.cs); otherwise it goes back to idle and picks
     // its new set up at the next Play all.
     private void MsDancerFilesChanged(MpDancer d)
     {
         if (_mpState == MpState.Loading) MpCancel();
         _mpErr = "";
-        if (d.Clip != null) { MpDancerLetGo(d, reset: true); MpAfterGroupChange(); }
+        if (d.Clip != null && !MsHotSwap(d)) { MpDancerLetGo(d, reset: true); MpAfterGroupChange(); }
         foreach (var l in d.Layers) if (l.Last == MpBad) MpFailBadFile(l);
         MpStatusDirty();
     }

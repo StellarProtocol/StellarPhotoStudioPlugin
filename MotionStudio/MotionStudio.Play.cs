@@ -1,5 +1,6 @@
 using System;
 using System.Linq.Expressions;
+using Stellar.PhotoStudio.Songs;
 using UnityEngine;
 
 namespace Stellar.PhotoStudio;
@@ -146,13 +147,10 @@ internal sealed partial class MotionStudio
     private float MpSharedT()
     {
         if (_mpState == MpState.Frozen) return _mpFrozenT;
-        float len = MpPartLen, t = MpNow - _mpT0;
-        if (len <= 0f) return 0f;
-        return _mpLoop ? t % len : MathF.Min(t, len);
+        return PlayClock.SharedT(MpNow - _mpT0, MpPartLen, _mpLoop);   // Songs/PlayClock.cs (unit-tested)
     }
 
-    private static float MpDancerNorm(MpClip c, float absSec) =>
-        c.Length <= 0f ? 0f : Math.Clamp((absSec - c.Start / c.Fps) / c.Length, 0f, 1f);
+    private static float MpDancerNorm(MpClip c, float absSec) => PlayClock.Norm(absSec, c.Start, c.Fps, c.Length);
 
     // Snap to a whole frame of the group's rate (a 60 FPS group can hold every 60 fps frame).
     private float MpSnapT(float t) => MathF.Round(MathF.Max(0f, t) * _mpGroupFps) / _mpGroupFps;
@@ -207,6 +205,7 @@ internal sealed partial class MotionStudio
     {
         MpCamExit("stop", final: false);   // MMD camera released with the group (MotionStudio.Camera.cs)
         MpDriveStop();   // no scrub may run after this
+        MsSwapDropAll(); // pending file swaps end with the group (MotionStudio.HotSwap.cs)
         for (int i = 0; i <= _mpCopyCount; i++) if (_mpDancers[i] is { } d) MpDancerLetGo(d, reset, MpStopFade);
         _mpPosComp = null;
         _mpState = MpState.Idle;
@@ -218,6 +217,7 @@ internal sealed partial class MotionStudio
     private void MpDancerLetGo(MpDancer d, bool reset, float fade = MpStopFade)
     {
         d.Need = null;
+        MsSwapDrop(d);      // a file swap queued / converting for it (MotionStudio.HotSwap.cs)
         MpFaceRelease(d);   // normal face + auto-blink back (before the model may be recycled)
         if (d.Clip == null) return;
         if (d.Laid)
@@ -372,6 +372,7 @@ internal sealed partial class MotionStudio
         MpCamExit("logout / dispose", final: true);   // never leave the camera captured (blend restored now: no tick follows)
         MpHideShutdown();   // HIDE ME: your model drawn again (DEFAULT) while it still exists (.HideMe.cs)
         if (_mpJob != null) { ApVmdCancel(_mpJob); _mpJob = null; _mpJobNeed = null; }
+        MsSwapDropAll();
         _mpNeeds.Clear();
         MpfShutdown();   // Motion fixes: queued / running re-conversions dropped (MotionStudio.Fixes.cs)
         if (MpGroupActive) MpStopGroup(reset: true);

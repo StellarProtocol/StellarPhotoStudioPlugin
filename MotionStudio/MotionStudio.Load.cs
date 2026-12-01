@@ -66,7 +66,7 @@ internal sealed partial class MotionStudio
     private string _mpRigHash = "";
     private int _mpSeq;
 
-    private bool MpBusyOther => _apVmdJob != null && _apVmdJob != _mpJob;   // a probe `vmdload` is running
+    private bool MpBusyOther => _apVmdJob != null && _apVmdJob != _mpJob && _apVmdJob != _msSwapJob;   // a probe `vmdload` is running (a hot swap is dropped by Play all)
 
     private int MpNeedsDone()
     {
