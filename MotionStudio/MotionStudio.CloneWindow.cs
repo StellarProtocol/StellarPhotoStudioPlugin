@@ -7,7 +7,7 @@ namespace Stellar.PhotoStudio;
 // "Clone player" child window (experiment.cloneplayer) — approved addendum CLONE PLAYER 2026-11-18
 // (_scratch\prototypes\motion-player-clone-player.html). 400 px, opened from the STAGE "Add player…" pill centred on the
 // Motion Studio and in front (WindowCenterer.OpenCentred, house rule):
-//   ToolHeader   40 px accent tile + pre-drawn "people" glyph (tools/icons/gen-people-icon.py), "Clone player", status
+//   ToolHeader   40 px accent tile + pre-drawn "clone" glyph (tools/icons/gen-motionstudio-icons.py), "Clone player", status
 //   SEARCH       "name or UID · only you see the copy": text input (Enter searches) + Primary "Search" pill (84 px;
 //                recessed "Wait N s" while the game's search cooldown runs, recessed while a search is out)
 //   MATCHES      "names can repeat: check UID": 40 px rows (bold name over muted "UID <showId> · <class> · Lv <n>") +
@@ -235,7 +235,7 @@ internal sealed partial class MotionStudio
         float want = ToolGlyphSize * scale;
         int pick = MpIconSizes.Length - 1;
         for (int i = 0; i < MpIconSizes.Length; i++) if (MpIconSizes[i] >= want - 0.05f) { pick = i; break; }
-        return _mpcIconPicked = CachedPng("people-" + MpIconFiles[pick] + ".png") ?? _mpcIconPicked;
+        return _mpcIconPicked = CachedPng("clone-" + MpIconFiles[pick] + ".png") ?? _mpcIconPicked;
     }
 
     // ── layout ────────────────────────────────────────────────────────────────────────────────────────────────────

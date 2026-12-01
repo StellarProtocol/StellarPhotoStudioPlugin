@@ -203,7 +203,7 @@ internal sealed partial class MotionStudio
         1 => StatusOn, 2 => ErrorText, 3 => EnsureContrast(MpWarnAmber, Menu.MenuBackground, PillMinContrast), _ => MutedColor(),
     };
 
-    // ── header art: one pre-drawn glyph per pixel size (tools/icons/gen-motion-icon.py) ──────────────────────────
+    // ── header art: one pre-drawn glyph per pixel size (tools/icons/gen-motionstudio-v2.py, concept C) ──────
     // ToolGlyphSize canvas units × the live canvas→screen scale picks the exact bitmap (±0.05 px), else the smallest
     // larger one. Cached until the scale changes, so the polled Func hands back the SAME array (ImageElement.Live
     // compares by reference).

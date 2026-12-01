@@ -7,7 +7,7 @@ namespace Stellar.PhotoStudio;
 // "Add monster" child window (experiment.addmonster) — approved addendum ADD MONSTER 2026-11-30
 // (_scratch\prototypes\motion-player-add-monster.html). Built like the Clone player window (.CloneWindow.cs): 400 px,
 // opened from the STAGE "Add monster…" pill centred on the Motion Player and in front (WindowCenterer.OpenCentred):
-//   ToolHeader  40 px accent tile + pre-drawn diamond glyph (tools/icons/gen-monster-icon.py), "Add monster", status
+//   ToolHeader  40 px accent tile + pre-drawn monster glyph (tools/icons/gen-motionstudio-icons.py), "Add monster", status
 //               + amber "EXPERIMENTAL" chip; status: muted "Many monsters dance only partly or not at all" when idle /
 //               "855 monsters · N tried" while an add runs / "Added <name> as Copy N" green ~3 s / "Stage is full (20) · …"
 //   SEARCH      "only you see the monster": text input (placeholder "monster name", filters as you type), chips All /
