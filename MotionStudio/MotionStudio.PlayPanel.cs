@@ -13,6 +13,8 @@ namespace Stellar.PhotoStudio;
 //          stopped: drop = pose everyone there, paused) · part length
 //   row 3  ‹ exact-frame box › "frame" … the state's hint (MotionStudio.FrameRow.cs)
 //   row 4  chips Loop (default OFF, not saved) · Hide window · Count-in pill dropdown (MotionStudio.Start.cs)
+//   row 5  "Dancing runs at N / s and may look choppy" · How to fix · ? while the 60 Hz rate isn't granted; empty otherwise,
+//          its height always reserved (MotionStudio.RateWarn.cs)
 // The ▶ / ⏸ are Photo Studio's own pre-drawn glyphs (Resources/icons/<px>/play.png, pause.png — the Pose panel's pair,
 // hinted per size by tools/icons/gen-studio-icons.py), tinted with the pill label colour — "▶" as text is not trusted
 // in a bold pill label and the font has no "⏸" (KB §6 glyph list).
@@ -136,6 +138,7 @@ internal sealed partial class MotionStudio
                 TabChip("ms.play.hideWindow", MpHideWinW, () => _mpHideWin, MpToggleHideWin),
                 new CellElement(new DropdownElement(() => _mpCountIdx, MpCountOptions, MpPickCountIn, Width: MpCountDropW)
                     { Style = DropdownStyle.Pill, CornerRadius = RoundRadius(PillHeight) }, Width: MpCountDropW),
-            }, Gap: MpRowGap));
+            }, Gap: MpRowGap),
+            MsRateRow());   // "may look choppy" line, height reserved when empty (MotionStudio.RateWarn.cs)
     }
 }

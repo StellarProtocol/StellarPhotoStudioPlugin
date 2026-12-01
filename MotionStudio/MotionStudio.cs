@@ -94,6 +94,7 @@ internal sealed partial class MotionStudio
         _mpHidByPlay = false;   // shown by hand (tile / show hotkey): a later Stop has nothing to bring back
         MpRefresh();
         MpUpdateStatus();   // IsShown stays false for a tick after the first SetVisible, so the tick wouldn't yet
+        MsRateCheck();      // "may look choppy" line (MotionStudio.RateWarn.cs)
         bool wasShown = _mpWindow.IsShown;
         _mpWindow.SetVisible(true);
         if (wasShown) _mpWindow.BringToFront();
@@ -135,7 +136,7 @@ internal sealed partial class MotionStudio
             MpDriveSync();       // backstop: per-tick drive on/off (MotionStudio.CopyDrive.cs)
             MpMusicSync();       // music follows the shared clock (MotionStudio.Music.cs)
             MpCamSync();         // MMD camera follows the Camera chip + the group (MotionStudio.CameraPanel.cs)
-            if (shown) MpThemeCheck();
+            if (shown) { MpThemeCheck(); MsRateTick(); }   // rate line: ≤ 1 Hz (MotionStudio.RateWarn.cs)
         }
         catch (Exception ex) { _services.Log.Warning($"[MotionStudio] tick: {ex.Message}"); }
         if (shown) MpUpdateStatus();

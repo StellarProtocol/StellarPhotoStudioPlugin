@@ -17,7 +17,7 @@ namespace Stellar.PhotoStudio;
 // ends itself (no standing per-frame work).
 // ONE popover shared by several "?" (help ids: 0 = ARM ANGLE here, 1 = SONG "Use this song" (.SongPanel.cs), 4 = Add
 // monster Beasts, 6.. = the T-pose "?" of each dancer-card pool slot (.DancerLines.cs), then one per Motion fixes MOUTH
-// pool slot (MsMouthHelpId0.., .MouthPanel.cs); 2, 3, 5 are free): the open "?" id
+// pool slot (MsMouthHelpId0.., .MouthPanel.cs); 2 = PLAY "may look choppy" How to fix / ? (.RateWarn.cs); 3, 5 are free): the open "?" id
 // + its title / subtitle / body KEYS are fields the content reads.
 // Re-click on the same "?" closes; a click on another "?" swaps the content and re-anchors in place.
 internal sealed partial class MotionStudio

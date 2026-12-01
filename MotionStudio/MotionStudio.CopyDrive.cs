@@ -68,6 +68,7 @@ internal sealed partial class MotionStudio
         _mpFaceCalls = _mpFaceSkips = _mpFaceDancers = 0;
         _mpFaceTicks = _mpFaceMaxTicks = 0;
         try { _mpDriveRate = _services.Framework.RequestUpdateRate(MpDriveHz); } catch { _mpDriveRate = null; }
+        MsRateCheck();   // granted? → the PLAY panel's "may look choppy" line (MotionStudio.RateWarn.cs)
         _mpDriveTick ??= MpDriveFrame;
         _services.Framework.Update += _mpDriveTick;
         MsInfo($"[MpDrive] start dancers={MpOnStage()} layer={_mpPlayLayer} fade={_mpDriveFade.ToString("0.###", CultureInfo.InvariantCulture)} " +

@@ -33,11 +33,12 @@ internal sealed partial class MotionStudio
     private const float MsLineH = 28f, MsLineGap = 2f, MsCardPadY = 4f, MsCardPadX = 6f, MsCardGap = 2f;
     private const float MsCardMinH = 2f * MsLineH + MsLineGap + 2f * MsCardPadY;          // 66: dance + one more line
     private const float MsCardPitch = MsCardMinH + MsCardGap;                              // 68
-    // Balances the two columns (MotionStudio.Window.cs): the right column ≈ 788 px (PLAY 180 · MUSIC 138 · CAMERA 274 ·
+    // Balances the two columns (MotionStudio.Window.cs): the right column ≈ 826 px (PLAY 218 · MUSIC 138 · CAMERA 274 ·
     // MORE 172 + 3 × 8), the left = SONG 138 + 8 + DANCERS (110 + this; two pill rows). Tune here if the in-game measure
-    // differs.
-    private const float MsDancerListH = 532f;
-    private const int   MsDancerPool = 12;                                                 // 532 / 68 ≈ 7.8 visible + 4
+    // differs. 2026-12-02: 532 → 570 — PLAY gained its always-reserved "may look choppy" row (32 + the 6 px panel gap,
+    // MotionStudio.RateWarn.cs); the right column has no spare row to give, so the window is 38 px taller.
+    private const float MsDancerListH = 570f;
+    private const int   MsDancerPool = 12;                                                 // 570 / 68 ≈ 8.4 visible + 3.6
     private const float MsCardW = MsLeftInner - MpScrollLane;                              // 441
     private const float MsLabelW = 62f, MsIconW = 28f, MsCardRowGap = 6f, MsProgW = 54f;
     // Line-1 Dance combo = card inner − label − pin / eye − the ✕ slot − 3 gaps. A combo's Width is also its MINIMUM and
