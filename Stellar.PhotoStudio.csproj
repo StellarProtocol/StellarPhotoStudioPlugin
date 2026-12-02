@@ -9,7 +9,7 @@
     <NoWarn>CS8632;CS8765</NoWarn>
     <RootNamespace>Stellar.PhotoStudio</RootNamespace>
     <AssemblyName>Stellar.PhotoStudio</AssemblyName>
-    <Version>2.0.0</Version>
+    <Version>2.1.0</Version>
     <Deterministic>true</Deterministic>
     <!-- Motion Studio reads ECS chunks / native blobs through raw pointers (MotionStudio/MotionStudio.EcsRaw.cs, MotionStudio/Engine/). -->
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
@@ -17,13 +17,10 @@
   </PropertyGroup>
   <ItemGroup>
     <!-- Framework 2.38.0 (ISummons for the Pose section's "Summon player"; 2.37.0 IPersonVisibility, 2.36.0 ComboBoxElement,
-         IEmotes.All). All three pinned together so no older transitive Abstractions can shadow it.
-         ⚠️ PRE-RELEASE: "2.38.0-local.summons.3" is the framework worktree packed into Mod\local-nuget-feed (restore with
-         -p:RestoreAdditionalProjectSources=<Mod>\local-nuget-feed). Switch all three (and tests\…Tests.csproj) to the published
-         "2.38.0" before release. -->
-    <PackageReference Include="Stellar.Abstractions"       Version="2.38.0-local.summons.3" />
-    <PackageReference Include="Stellar.PluginContracts"    Version="2.38.0-local.summons.3" />
-    <PackageReference Include="Stellar.Plugin.InteropRefs" Version="2.38.0-local.summons.3" />
+         IEmotes.All). All three pinned together so no older transitive Abstractions can shadow it. -->
+    <PackageReference Include="Stellar.Abstractions"       Version="2.38.0" />
+    <PackageReference Include="Stellar.PluginContracts"    Version="2.38.0" />
+    <PackageReference Include="Stellar.Plugin.InteropRefs" Version="2.38.0" />
   </ItemGroup>
 
   <ItemGroup>
