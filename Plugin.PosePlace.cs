@@ -9,7 +9,7 @@ namespace Stellar.PhotoStudio;
 // Pose › PLACE (approved prototype _scratch\prototypes\ps-place-person.html, 2026-12-02; replaces ROTATE) on fw 2.38
 // IPosePlacement:
 //   caption  PLACE · muted hint "from where they stood" (You before a copy exists: "moving makes a copy of you")
-//   rows     [X side] [Z forward] [Y height] ±30 m (axis letters in the gizmo colours X red / Z blue / Y green, like Motion
+//   rows     [X side] [Z forward] [Y height] ±50 m (axis letters in the gizmo colours X red / Z blue / Y green, like Motion
 //            Studio's Place popover) and [Turn] (the old Rotate slider, ±180°), each a signed bold readout "+0.80 m" / "+40°"
 //   row      Move in world chip (the in-world gizmo, Plugin.PosePlaceGizmo.cs) · flexible · Reset place · ?
 // Below, a caption-less panel holds Reset this person | Remove copy (Plugin.Section.Pose.cs).
@@ -20,10 +20,10 @@ namespace Stellar.PhotoStudio;
 public sealed partial class Plugin
 {
     private const int PzSide = 0, PzFwd = 1, PzUp = 2, PzTurn = 3;
-    private const float PlaceMaxM = 30f;          // fw IPosePlacement clamp (= Motion Studio's copies, PlaceMath)
+    private const float PlaceMaxM = 50f;          // fw IPosePlacement clamp (= Motion Studio's copies, PlaceMath)
     private const float PlaceLiveHz = 5f;         // readouts while the gizmo drags
     // Prototype .k / .v: label column 78 (letter 11 + 3 + the word: th "หน้า-หลัง" is the widest word), value 58
-    // ("-30.00 m" / th "-30.00 ม." bold 12).
+    // ("-50.00 m" / th "-50.00 ม." bold 12).
     private const float PlaceLabelW = 78f, PlaceValueW = 58f, PlaceLetterW = 11f;
     // Move in world chip, bold 12 ≈ 6.8 px / Latin char: fil "Ilipat sa mundo" ≈ 102. Reset place label box, bold 13 ≈ 7.5 px:
     // fil "I-reset ang puwesto" ≈ 130.

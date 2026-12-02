@@ -17,7 +17,7 @@ internal class PlaceState
     public V3 Anchor;              // feet, world
     public double AnchorYaw;       // degrees
     public double Side, Fwd, Up, Turn;
-    // per target: copies ±30 m (PlaceMath), the camera base its CAMERA-panel ranges + the flipped side axis
+    // per target: copies ±50 m (PlaceMath), the camera base its CAMERA-panel ranges + the flipped side axis
     public double SideSign = 1.0, SideMax = PlaceMath.SideMax, FwdMax = PlaceMath.FwdMax, UpMax = PlaceMath.UpMax;
     public V3 Pivot => PlaceMath.World(Anchor, AnchorYaw, Side, Fwd, Up, SideSign);
     public V3 SideAxis => PlaceMath.SideAxis(AnchorYaw, SideSign);

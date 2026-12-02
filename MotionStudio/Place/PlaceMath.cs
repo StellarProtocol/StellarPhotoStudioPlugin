@@ -21,7 +21,7 @@ namespace Stellar.PhotoStudio;
 // path(local) = base + yaw(anchorYaw + turn)·local (TurnedPath).
 internal static class PlaceMath
 {
-    public const double SideMax = 30.0, FwdMax = 30.0, UpMax = 30.0, TurnMax = 180.0;   // copies: ±30 m on every axis (user 12-02)
+    public const double SideMax = 50.0, FwdMax = 50.0, UpMax = 50.0, TurnMax = 180.0;   // copies: ±50 m on every axis (user 12-02)
     public const double SnapStepDeg = 15.0;   // Ctrl on the ring
 
     public static V3 Up => new(0, 1, 0);

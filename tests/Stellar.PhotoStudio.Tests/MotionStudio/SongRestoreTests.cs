@@ -170,7 +170,7 @@ public sealed class SongRestoreTests
     public void Place_on_your_spot_is_not_saved_and_wild_values_are_clamped()
     {
         Assert.Null(SongRestore.ToPlace(new V3(1, 2, 3), 45, new V3(1, 2, 3), 45 + 360));
-        SongRestore.ToOffsets(new SongPlace { Side = 99, Forward = double.NaN, Height = -50, Turn = 270 },
+        SongRestore.ToOffsets(new SongPlace { Side = 99, Forward = double.NaN, Height = -80, Turn = 270 },
                               out double side, out double fwd, out double up, out double turn);
         Assert.Equal(PlaceMath.SideMax, side);
         Assert.Equal(0, fwd);
