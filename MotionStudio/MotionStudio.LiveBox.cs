@@ -26,14 +26,17 @@ internal sealed partial class MotionStudio
     private static Version? _msFwVer;          // the running framework's version (null = unreadable)
     private static string _msFwRaw = "?";
 
+    /// <summary>The running framework's version string as read by <see cref="MsFwAtLeast"/> ("?" until read / unreadable).</summary>
+    internal static string MsFwRaw => _msFwRaw;
+
     private int _msBoxState;                   // 0 = unresolved, 1 = available, -1 = unavailable
     private ConstructorInfo? _msBoxCtor;
     private PropertyInfo? _msBoxName, _msBoxClip;
 
     // The RUNNING framework's version. FrameworkVersion.Value is a `const`, so reading it directly would bake in the SDK's
     // (2.37.0); GetRawConstantValue reads the loaded framework assembly's metadata instead. Shared with Hide HUD
-    // (.CameraGame.cs, VisibilityLayers.StellarHud).
-    private static bool MsFwAtLeast(int major, int minor, int build = 0)
+    // (.CameraGame.cs, VisibilityLayers.StellarHud) and the posed-model accessor (Posing/PoseTargetModel.cs, IPosing.PosedModel).
+    internal static bool MsFwAtLeast(int major, int minor, int build = 0)
     {
         if (_msFwVerState == 0)
         {
