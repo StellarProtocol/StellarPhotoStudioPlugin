@@ -24,6 +24,7 @@ namespace Stellar.PhotoStudio;
 //   blend  — does a baked 1-frame mix of two vowels render as an in-between mouth?
 //   state  — what the head layers are playing right now + the probe's status
 //   ishape / shapes — live tuning of the SHIPPED blended mouth's い composition / print the shape table (.MouthProbeTune.cs)
+//   stage  — every model we made (copies, clones, monsters, ghosts): in the stage list?, laid / driven, body layer state (.MouthProbeStage.cs)
 //
 // Channel (dormant unless the framework Developer Mode is ON — C:\Users\Public is world-writable, so a release must not
 // listen there for everyone): one command per line in C:\Users\Public\gamectl\mpmouth\cmd.txt. The engine's 250 ms poll
@@ -116,9 +117,10 @@ internal sealed partial class MotionStudio
             case "stop":  MmStop("stop command"); break;
             case "ishape": MmIShapeCmd(args); break;                  // Engine.MouthProbeTune.cs
             case "shapes": MmShapesCmd(); break;                      // Engine.MouthProbeTune.cs
+            case "stage": MmStageCmd(); break;                        // Engine.MouthProbeStage.cs
             default:
                 MmLine("usage: mpmouth uid | rig [extraBoneNames…] | clips | ctrl | state | play <clip> [layer=6] [w=1] [t=1] [fade=0.05] [newhash] " +
-                       "| blend <a> <b> <wa> <wb> [layer=6] [fade=0.05] | stop | ishape [<openPct> [haPct] [smilePct]] | shapes" +
+                       "| blend <a> <b> <wa> <wb> [layer=6] [fade=0.05] | stop | ishape [<openPct> [haPct] [smilePct]] | shapes | stage" +
                        "   — target: me (default) | copyN. Clip = short (m_open_03), def, or a full as_… name");
                 break;
         }
