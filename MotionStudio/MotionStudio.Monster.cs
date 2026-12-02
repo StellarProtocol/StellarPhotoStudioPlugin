@@ -76,6 +76,7 @@ internal sealed partial class MotionStudio
         try { model = clone ? MpEcsClone(cloneSrc!) : MpMonGenerate(modelId, lua); }
         catch (Exception ex) { MpMonLog($"{route} threw {ApMsg(ex)}"); return null; }
         if (model == null) { MpMonLog($"{route} returned null"); return null; }
+        MsMadeAdd(model, lua ? MpGhostLuaKind : MpGhostEcsKind, "monster " + label);   // model registry (MotionStudio.Made.cs)
         if (MpMonClassic(model, lua, route, body)) return null;
 
         var j = new MpMonJob

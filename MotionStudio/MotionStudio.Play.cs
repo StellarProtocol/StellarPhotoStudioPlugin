@@ -399,6 +399,7 @@ internal sealed partial class MotionStudio
             _mpDancers[i] = null;
         }
         _mpCopyCount = 0;
+        try { MsMadeReset(); } catch { }   // orphans recycled, registry emptied (MotionStudio.Made.cs)
         _mpState = MpState.Idle;
         MpVisReset();   // the next login reads your layer / ECS mask again
         foreach (var e in _mpCache) { try { MpFree(e); } catch { } }

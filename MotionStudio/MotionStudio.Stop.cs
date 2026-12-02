@@ -35,6 +35,10 @@ internal sealed partial class MotionStudio
         try { MsSwapDropAll(); }   // pending file swaps end with the group (MotionStudio.HotSwap.cs)
         catch (Exception ex) { _services.Log.Warning($"[MotionStudio] stop: swap drop failed {ApMsg(ex)}"); }
         for (int i = 0; i <= _mpCopyCount; i++) if (_mpDancers[i] is { } d) MpStopDancer(d, i, reset);
+        // Any model we made that is NOT in the list above can't be reached by it: released + recycled, one
+        // "[MpStage] orphan:" line each (MotionStudio.Made.cs) — expected to find none.
+        try { MsOrphanSweep("stop"); }
+        catch (Exception ex) { _services.Log.Warning($"[MotionStudio] stop: orphan sweep failed {ApMsg(ex)}"); }
         _mpPosComp = null;
         MpMusicSync();
         MpStatusDirty();

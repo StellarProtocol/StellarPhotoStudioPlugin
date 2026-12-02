@@ -326,6 +326,7 @@ rawset(_G, '__stPsMsGhostLua3', true)
         if (obj == null) { why = "__stPsMsGhostModel read back nil (LuaState.get_Item)"; return null; }
         var model = ApCastIfRuntime(obj, "Panda.ZGame.ZModel");
         if (model == null) why = $"the parked value is a {ApRtType(obj)}, not a ZModel";
+        MsMadeAdd(model, MpGhostLuaKind, "social-data model");   // model registry (MotionStudio.Made.cs)
         return model;
     }
 

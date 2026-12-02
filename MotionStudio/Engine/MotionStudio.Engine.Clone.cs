@@ -25,6 +25,7 @@ internal sealed partial class MotionStudio
         if (mi == null) { ApLine("CloneModelForPhoto not found"); return null; }
         var model = mi.Invoke(mgr, new[] { ent });
         if (model == null) ApLine("CloneModelForPhoto returned null");
+        MsMadeAdd(model, MsMadePhoto, "photo copy");   // model registry (MotionStudio.Made.cs)
         return model;
     }
 
@@ -33,7 +34,9 @@ internal sealed partial class MotionStudio
     {
         var mgr = ApSingleton(ApAnimMgr);
         if (mgr == null) { ApLine("ZAnimActionPlayMgr gone — clone reference dropped"); return false; }
+        var made = MsMadeRecycling(model);   // model registry (MotionStudio.Made.cs)
         ApCall(mgr, "RecyclePhotoModel", model);
+        MsMadeGone(made);
         return true;
     }
 

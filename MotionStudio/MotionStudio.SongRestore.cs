@@ -89,6 +89,7 @@ internal sealed partial class MotionStudio
             return;
         }
         if (_mpCopyCount > 0 || _mpCloneJob != null || MpMonBusy) MpRemoveAllCopies();
+        MsOrphanSweep("song setup");   // nothing we made may stay behind the rebuilt line-up (MotionStudio.Made.cs)
         res.CopiesAdded = steps.Count;   // queued (the log line)
         _msRestore = r;
         MsInfo($"[MpStage] song setup: rebuilding {steps.Count} dancer(s) beside you" + (r.HaveAnchor ? "" : " (your position isn't readable: no placement)"));
@@ -270,6 +271,7 @@ internal sealed partial class MotionStudio
             else MpMonClear(why);
         }
         if (!r.Done) MpStageLog($"song setup: cancelled ({why}) — {r.Landed} of {r.Steps.Count} in");
+        MsOrphanSweep("song setup cancelled: " + why);   // an add answering after the cancel can't leave a model behind
         MpStatusDirty();
     }
 

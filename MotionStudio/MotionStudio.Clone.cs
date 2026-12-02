@@ -108,6 +108,7 @@ internal sealed partial class MotionStudio
                 try { c = MpEcsClone(j.Helper!); }
                 catch (Exception ex) { MpCloneFail(j, "CloneModel threw " + ApMsg(ex)); return; }
                 if (c == null) { MpCloneFail(j, "CloneModel returned null"); return; }
+                MsMadeAdd(c, MpGhostEcsKind, "clone " + j.Match.Name);   // model registry (MotionStudio.Made.cs)
                 j.Clone = c;
                 MpClonePlace(c, j);
                 j.Step = MpCloneStep.Clone;

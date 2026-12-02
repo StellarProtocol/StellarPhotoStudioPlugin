@@ -143,6 +143,7 @@ internal sealed partial class MotionStudio
         MpCloneCancel("Remove copies");   // a Clone player add in flight would land a moment later otherwise
         if (MpMonBusy) MpMonClear("Remove copies");   // so would an Add monster / mpmon add (.Monster.cs)
         for (int i = _mpCopyCount; i >= 1; i--) MpRemoveCopyAt(i);
+        MsOrphanSweep("Clear");   // any model we made that the list lost track of goes too (MotionStudio.Made.cs)
     }
 
     private void MpRecycle(MpDancer d, int slot)

@@ -98,7 +98,8 @@ internal sealed partial class MotionStudio
     {
         var mgr = ApSingleton(ApModelMgr);
         if (mgr == null) return false;
-        try { ApCall(mgr, kind == MpGhostLuaKind ? "RecycleModelByLua" : "RecycleModel", model); return true; }
+        var made = MsMadeRecycling(model);   // model registry (MotionStudio.Made.cs): uid noted while still readable
+        try { ApCall(mgr, kind == MpGhostLuaKind ? "RecycleModelByLua" : "RecycleModel", model); MsMadeGone(made); return true; }
         catch (Exception ex) { ApLine($"[MpGhost] recycle failed {ApMsg(ex)}"); return false; }
     }
 
