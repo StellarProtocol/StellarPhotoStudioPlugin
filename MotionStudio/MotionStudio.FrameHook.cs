@@ -6,7 +6,7 @@ namespace Stellar.PhotoStudio;
 
 // Motion Studio — the ONE per-rendered-frame hook, shared by the dancers (CopyDrive.cs), the MMD camera (CameraRoute.cs), the
 // add chain's fast poll while a Clone player / monster / saved line-up add is in flight (FastPoll.cs) and
-// the Place-mode gizmo (PlaceInput.cs).
+// the Place-mode gizmo (PlaceInput.cs) and an animated POSE panel pose file while it plays (PoseLay.cs).
 // Harmony POSTFIX on Panda.ZGame.CameraManager.LateUpdate(float): a plain by-value float, so no in/ref-struct trampoline
 // crash (Harmony-Rewired-Input-Patching.md); PushStateToUnityCamera(ref CameraState) is never patched.
 //
@@ -36,7 +36,7 @@ internal sealed partial class MotionStudio
     // True once an install was attempted and failed: everything runs on the framework tick (fallback).
     private bool MpLateFailed => _mpLateHookTried && !_mpLateHooked;
 
-    private void MpLateSync() => s_mpLate = _mpDriveLateOn || _mpCamLateOn || _plLateOn || _mmLateOn || _msFastOn ? this : null;
+    private void MpLateSync() => s_mpLate = _mpDriveLateOn || _mpCamLateOn || _plLateOn || _mmLateOn || _msFastOn || _psLateOn ? this : null;
 
     // Cold: once. mgrType = the live CameraManager's type when the caller has it; else resolved by name. A type that isn't
     // loaded yet is not a failure (retried at the next Play / camera on).
@@ -82,5 +82,6 @@ internal sealed partial class MotionStudio
         if (_plLateOn) MpPlaceFrame();
         if (_mmLateOn) MmFrame();   // `mpmouth play/blend` dev probe (Engine/MotionStudio.Engine.MouthProbeBake.cs)
         if (_msFastOn) MsFastFrame();   // an add in flight: its waits checked at 30 Hz, not 4 Hz (.FastPoll.cs) — a dancer it lands drives next frame
+        if (_psLateOn) PsFrame();       // POSE panel: an animated pose file playing on a person (.PoseLay.cs)
     }
 }

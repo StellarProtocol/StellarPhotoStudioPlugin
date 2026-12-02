@@ -68,6 +68,8 @@ internal sealed partial class MotionStudio
         public long IdleClip;          // non-You dancer: the game idle clip root its L0 played when it landed (0 = none), its
         public int IdleLen; public ulong IdleHash;   // blob header Length + Hash then — Stop replays it (.ReleaseIdle.cs)
         public float IdleRetryUntil;   // > 0 = the landing snapshot found no clip yet, retried until then (.IdleBase.cs)
+        public bool PoseFile;          // NOT a stage dancer: a POSE panel person wearing a pose file (.Pose.cs) — the
+                                       // off-stage release verify still runs for it (.StopVerify.cs)
     }
 
     private readonly MpDancer?[] _mpDancers = new MpDancer?[MpSlots];   // [0] = You (always), [1..20] = copies, packed

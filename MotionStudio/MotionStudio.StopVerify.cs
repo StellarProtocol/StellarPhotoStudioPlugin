@@ -18,7 +18,8 @@ namespace Stellar.PhotoStudio;
 //      checked and logged — the game drives your entity, a restore there would fight it.
 //   The immediate read skips the restore when the release already sent the idle PlayClip (it may only apply on the next
 //   ECS update — logged, the delayed read decides). A dancer that was re-laid in between (a new Play all / pose) or left
-//   the stage is skipped. Cold: one raw layer read per released dancer, twice; the poll costs one bool while idle.
+//   the stage is skipped (a POSE panel person wearing a pose file — MpDancer.PoseFile, .Pose.cs — is never on the stage
+//   list and is verified all the same). Cold: one raw layer read per released dancer, twice; the poll costs one bool while idle.
 internal sealed partial class MotionStudio
 {
     private const float MpVerifyAfter = 0.3f;   // s after the release for the second read
@@ -44,8 +45,9 @@ internal sealed partial class MotionStudio
             if (MpNow < due) continue;
             _mpVerify.RemoveAt(i);
             string name = MpVerifyName(d);
-            if (!MpOnStageList(d)) MpStageLog($"stop verify {name} (+{MpVerifyAfter:0.0} s): skipped — dancer left the stage");
+            if (!d.PoseFile && !MpOnStageList(d)) MpStageLog($"stop verify {name} (+{MpVerifyAfter:0.0} s): skipped — dancer left the stage");
             else if (d.Uid != uid) MpStageLog($"stop verify {name} (+{MpVerifyAfter:0.0} s): skipped — uid {uid} -> {d.Uid}");
+            else if (PsWearsUid(uid)) MpStageLog($"stop verify {name} (+{MpVerifyAfter:0.0} s): skipped — wears a pose file now (.Pose.cs)");
             else if (d.Laid || d.Clip != null) MpStageLog($"stop verify {name} (+{MpVerifyAfter:0.0} s): skipped — on stage again (new group)");
             else MpVerifyL0(d, uid, name, "+" + MpVerifyAfter.ToString("0.0", CultureInfo.InvariantCulture) + " s", restore: true);
         }

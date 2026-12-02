@@ -35,6 +35,7 @@ internal sealed partial class MotionStudio
         public string? PmxPath;
         public int? Start, End;
         public bool Save, NoIk;
+        public bool Vpd;          // VmdPath is a .vpd pose (POSE panel "MMD files"): read + turned into a 1-frame VMD on the worker
         public double TposeDeg;   // Motion fixes: T-pose source motion → VmdConvertInput.ArmRestTiltDeg (0 = off)
         public double Fps = 30.0; // Motion fixes "60 FPS": the file's frame rate → VmdConvertInput.Fps (frame k at k/Fps s)
         public double Skirt;      // Motion Player skirt follow strength → VmdConvertInput.SkirtStrength (0 = off)
@@ -153,7 +154,7 @@ internal sealed partial class MotionStudio
         }
         var res = VmdConverter.Convert(new VmdConvertInput
         {
-            Vmd = File.ReadAllBytes(job.VmdPath), Layers = job.LayerPaths?.ConvertAll(File.ReadAllBytes),
+            Vmd = job.Vpd ? VpdReader.ToVmd(VpdReader.Parse(File.ReadAllBytes(job.VmdPath))) : File.ReadAllBytes(job.VmdPath), Layers = job.LayerPaths?.ConvertAll(File.ReadAllBytes),
             Skeleton = sk, Rig = rig, Mapping = mapping,
             IdleClip = idle, StandingHipY = hipY, StandingHipNote = hipNote, Start = job.Start, End = job.End, NoIk = job.NoIk, ArmRestTiltDeg = job.TposeDeg, Fps = job.Fps, Progress = log,
             SkirtStrength = job.Skirt, SkirtDynamic = job.SkirtDynamic, SkirtSharedPivot = job.SkirtShared, SkirtRigs = skirtRigs,

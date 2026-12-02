@@ -137,11 +137,15 @@ internal static class MmdNames
 
     public static string Decode(byte[] raw) => Enc.GetString(raw);
 
-    public static byte[] Encode15(string s)
+    public static byte[] Encode15(string s) => Encode(s, 15);
+
+    /// <summary>cp932 bytes cut to <paramref name="max"/> (VMD name fields: 15 for bones / morphs, 20 for the model and
+    /// show/IK names). A cut through a double-byte character is dropped again by <see cref="Decode"/>.</summary>
+    public static byte[] Encode(string s, int max)
     {
         var b = Enc.GetBytes(s);
-        if (b.Length <= 15) return b;
-        Array.Resize(ref b, 15);
+        if (b.Length <= max) return b;
+        Array.Resize(ref b, max);
         return b;
     }
 

@@ -191,6 +191,7 @@ internal sealed partial class MotionStudio
             // retries next tick doesn't re-clear). MotionStudio.ActionClear.cs.
             if (!d.ActCleared) MpClearGameAction(d, d.IsYou ? "You, first pose" : "copy, first pose", idle: false);
             if (!d.IsYou && d.IdleClip == 0) MpIdleSnap(d, "first lay");   // landing read found none: still idle now
+            if (d.IsYou) PsYieldYou();   // a POSE panel pose file on you gives way to the dance (.PoseLay.cs)
             if (!MpPlayOn(d.Clip!.Clip, d.Uid, _mpPlayLayer, MpEnterFade, 0f, norm, quiet: false, setLayer: true)) return;
             d.Laid = true;
             d.LastNorm = norm;

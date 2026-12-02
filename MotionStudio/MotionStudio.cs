@@ -80,6 +80,8 @@ internal sealed partial class MotionStudio
         CloseMotionFixes();
         MpPlaceDispose();   // Place mode off, gizmo overlay destroyed (.PlaceInput.cs)
         DisposeMsText();
+        // POSE panel pose files off first (you / the copies handed back while they exist; their clips leak with the rest).
+        try { PsShutdown("dispose", free: false); } catch { }
         // Stop (You reset), recycle every stage copy, drop the clips (the engine's dispose right after leaks them on purpose).
         try { MpShutdown(); } catch { }
         DisposeMpMusic();   // flush unsaved music settings, close the audio device, end its thread
@@ -108,6 +110,7 @@ internal sealed partial class MotionStudio
     {
         MpStartLogout();   // count-in dropped, badge hidden, nothing to bring back
         MpPlaceExit("logout");
+        try { PsShutdown("logout", free: true); } catch (Exception ex) { _services.Log.Warning($"[MotionStudio] logout pose cleanup: {ex.Message}"); }
         try { MpShutdown(); } catch (Exception ex) { _services.Log.Warning($"[MotionStudio] logout cleanup: {ex.Message}"); }
         _mpWindow.SetVisible(false);
         CloseClonePlayer();
@@ -126,6 +129,10 @@ internal sealed partial class MotionStudio
         MpHideTick();        // HIDE ME re-assert (holds with the window closed; MotionStudio.HideMe.cs)
         MpCullTick();        // dancer culling levers while the MMD camera drives (restore on Stop; MotionStudio.Cull.cs)
         MpCountTick();       // count-in deadline → Play all at 0 (window may be hidden; MotionStudio.Start.cs)
+        if (_psAny && _services.ClientState.Phase == GamePhase.World)   // POSE panel pose files (MotionStudio.Pose.cs)
+        {
+            try { PsTick(); } catch (Exception ex) { _services.Log.Warning($"[MotionStudio] pose tick: {ex.Message}"); }
+        }
         bool shown = _mpWindow.IsShown;
         if (_mpState == MpState.Idle && !shown && (_mpCopyCount == 0 || !MpAnyCopyLoading())) return;   // idle: a few checks
         if (_services.ClientState.Phase != GamePhase.World) return;
