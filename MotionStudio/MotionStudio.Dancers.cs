@@ -114,6 +114,7 @@ internal sealed partial class MotionStudio
                 VariableHeight = true, FixedHeight = true, ScrollToBottomRequest = () => _mpStageScrollSeq,
                 RowId = MsCardId, RowRevision = MsCardRev,
             },
+            MsLinkBalance(),   // Developer Mode: +28 px (+ its 6 px gap) = the PLAY panel's LINK row (MotionStudio.LinkUi.cs)
             new RowElement(new HudElement[]
             {
                 MsPill(() => MpCanAddCopy, false, "ms.dancers.plusCopy", MpAddCopy, MsCopyPillW),

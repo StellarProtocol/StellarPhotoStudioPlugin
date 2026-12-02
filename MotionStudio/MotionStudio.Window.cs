@@ -124,7 +124,9 @@ internal sealed partial class MotionStudio
     private HudElement BuildMsRoot() => new ColumnElement(new HudElement[]
     {
         // BETA chip (user 12-02): the Add monster header's caution chip (MsTitleWithChip, Style.cs)
-        ToolHeader(AccentIconBox(MpIconPng, ToolIconSize, ToolGlyphSize), MsTitleWithChip(() => L("ms.title"), "ms.beta"),
+        // DEV chip right of it while Developer Mode is on (Maestro Link, MotionStudio.LinkUi.cs)
+        ToolHeader(AccentIconBox(MpIconPng, ToolIconSize, ToolGlyphSize),
+            new RowElement(new HudElement[] { MsTitleWithChip(() => L("ms.title"), "ms.beta"), MsDevChip() }, Gap: 6f),
             new RowElement(new HudElement[]
             {
                 MsCheck(() => _mpStatusCheck),

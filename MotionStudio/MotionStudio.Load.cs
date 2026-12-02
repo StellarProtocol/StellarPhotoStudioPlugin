@@ -135,7 +135,7 @@ internal sealed partial class MotionStudio
         if (_mpState != MpState.Loading || _mpJob != null) return;
         MpNeed? next = null;
         foreach (var x in _mpNeeds) if (x.Done == null) { next = x; break; }
-        if (next == null) { MpStartGroup(); return; }
+        if (next == null) { if (!_mlHold) MpStartGroup(); return; }   // a room start waits for its instant (.LinkSync.cs)
         if (MpBusyOther) return;
         // A Motion fixes re-conversion (MotionStudio.Fixes.cs) may have produced this very clip while we waited.
         if (MpCached(next.Key) is { } hit) { next.Done = hit; MpStatusDirty(); MpPumpLoad(); return; }

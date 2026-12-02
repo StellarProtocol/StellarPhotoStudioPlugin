@@ -140,6 +140,7 @@ internal sealed partial class MotionStudio
         _msPosed = posed;
         _mpState = posed ? MpState.Frozen : MpState.Playing;
         _mpT0 = MpNow;
+        MpLkAnchorStart();   // a room-started group takes its time from the Link clock (MotionStudio.LinkSync.cs)
         _mpFrameTouched = false;
         MpClothNewGroup();   // cloth auto-reset: each dancer's first PlayClip resets it (MpPushDancer), not a "jump"
         MpStageLog($"play: {n} dancer(s), part {MpTime(_mpGroupStart / (float)_mpGroupFps)}..{MpTime(_mpGroupEnd / (float)_mpGroupFps)} " +

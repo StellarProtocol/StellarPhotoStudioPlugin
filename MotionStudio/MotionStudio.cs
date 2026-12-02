@@ -66,6 +66,7 @@ internal sealed partial class MotionStudio
         InitMpFixesWindow();   // its child window + help popover (.FixesWindow.cs, .FixesTip.cs)
         InitMpStart();         // START row: count-in, Hide window, hotkeys, countdown badge (.Start.cs)
         InitMpPlace();         // Place mode popover (.PlacePopover.cs; gizmo built on first use)
+        InitMsLink();          // Maestro Link (Developer Mode only): room code + Start offset from config (.Link.cs; socket on Join)
         _services.ClientState.Logout += OnMpLogout;
         _mpTick = _services.Framework.Every(TimeSpan.FromMilliseconds(100), MpTickFn);
     }
@@ -75,6 +76,7 @@ internal sealed partial class MotionStudio
         try { _services.ClientState.Logout -= OnMpLogout; } catch { }
         _mpTick?.Dispose(); _mpTick = null;
         MsWatchDispose();   // a walk still in flight reports into nothing
+        DisposeMsLink();    // Link socket closed (non-blocking), pending start dropped, Developer Mode unsubscribed (.Link.cs)
         DisposeMpStart();   // hotkeys + any running count-in
         CloseClonePlayer();
         DisposeMpMonster();   // list-build timer + the Add monster window
@@ -109,6 +111,7 @@ internal sealed partial class MotionStudio
     // recycle every copy, free the clips, close.
     private void OnMpLogout()
     {
+        MpLkLogout();      // Link socket closed now (the 10 Hz tick is the only other thing that would; .Link.cs)
         MpStartLogout();   // count-in dropped, badge hidden, nothing to bring back
         MpPlaceExit("logout");
         try { PsShutdown("logout", free: true); } catch (Exception ex) { _services.Log.Warning($"[MotionStudio] logout pose cleanup: {ex.Message}"); }
@@ -130,6 +133,7 @@ internal sealed partial class MotionStudio
         MpCamTick();         // MMD camera: deferred brain-blend restore after the camera turns off (MotionStudio.Camera.cs)
         MpHideTick();        // HIDE ME re-assert (holds with the window closed; MotionStudio.HideMe.cs)
         MpCullTick();        // dancer culling levers while the MMD camera drives (restore on Stop; MotionStudio.Cull.cs)
+        MpLkTick();          // Maestro Link: inbox, clock, status, song over / drift (window may be hidden; .Link.cs)
         MpCountTick();       // count-in deadline → Play all at 0 (window may be hidden; MotionStudio.Start.cs)
         if (_psAny && _services.ClientState.Phase == GamePhase.World)   // POSE panel pose files (MotionStudio.Pose.cs)
         {
@@ -156,11 +160,15 @@ internal sealed partial class MotionStudio
     }
 
     // ── status ────────────────────────────────────────────────────────────────────────────────────────────────────
-    private void MpStatusDirty() => _mpStatusKey = -1;
+    private void MpStatusDirty() { _mpStatusKey = -1; _mlStatusKey = long.MinValue; }
 
     private void MpUpdateStatus()
     {
         if (MsFlashStatus()) { _mpStatusWarn = ""; return; }   // "Loaded / Saved / Moved …" green ~3 s (MotionStudio.Window.cs)
+        // Maestro Link lines (Developer Mode, .LinkUi.cs) rank under the error / count-in lines; a local dance keeps its line.
+        // _msStatusStep is taken so MsLiveStatus doesn't re-ask on every UI poll while the link owns the header.
+        if (_mpErr.Length == 0 && !MpCounting && MpLkStatus())
+        { _mpStatusKey = -1; _mpStatusWarn = ""; _mpStatusCheck = false; _msStatusStep = MsLiveStep(); return; }
         long key;
         int onStage = MpOnStage();
         if (_mpErr.Length > 0) key = 1L << 40;

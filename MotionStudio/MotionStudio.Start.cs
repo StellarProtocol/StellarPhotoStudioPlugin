@@ -98,6 +98,7 @@ internal sealed partial class MotionStudio
     {
         if (MpCounting || !MpCanPlay) return;
         _msPoseAt = -1f;   // a Play all plays (a pose from stopped goes through MsPoseFromStopped)
+        MpLkLocalStop();   // a local Play all takes over from the room's dance (on this PC only; .LinkSync.cs)
         if (_mpHideWin) MpHideForPlay();
         int sec = MpCountValues[_mpCountIdx];
         if (sec <= 0) { MpPlayAllNow(); return; }
@@ -123,6 +124,7 @@ internal sealed partial class MotionStudio
     private void MpCountTick()
     {
         if (!MpCounting) return;
+        if (_mlCount) return;   // the room's count: its start instant is checked per frame off the Link clock (.LinkSync.cs)
         if (!MpInWorld()) { MpCountCancel(); return; }   // loading screen / teleport mid-count: nothing to start into
         if (MpNow < _mpCountEnd) return;
         _mpCountEnd = 0f;
@@ -152,9 +154,10 @@ internal sealed partial class MotionStudio
     }
 
     // Stop slot while a count or a load runs.
-
+    // While linked these stop the ROOM's dance on this PC only (the next room song starts it again).
     private void MpCancelAny()
     {
+        MpLkLocalStop();   // a room count: ends it + its held load
         MsRestoreCancel("Cancel");   // a saved line-up still being rebuilt (.SongRestore.cs)
         if (MpCounting) { MpCountCancel(); return; }
         MpCancel();
@@ -164,6 +167,7 @@ internal sealed partial class MotionStudio
     private void MpStopFromUser()
     {
         MsRestoreCancel("Stop");
+        MpLkLocalStop();
         MpStop();
         MpShowBack();
     }
@@ -259,7 +263,7 @@ internal sealed partial class MotionStudio
     // The badge sub-line follows a language switch while it shows.
     private string MpBadgeSub()
     {
-        if (MpCounting && _mpBadgeGen != _msLangGen) { _mpBadgeGen = _msLangGen; _mpBadgeSub = MpBadgeText(); }
+        if (MpCounting && _mpBadgeGen != _msLangGen) { _mpBadgeGen = _msLangGen; _mpBadgeSub = _mlCount ? MlBadgeText() : MpBadgeText(); }
         return _mpBadgeSub;
     }
 
