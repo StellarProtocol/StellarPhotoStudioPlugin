@@ -113,9 +113,10 @@ internal sealed partial class MotionStudio
             }
             catch (Exception ex) { ApLine($"PlayCurrentState failed {ApMsg(ex)}"); r += " · current FAILED " + ApMsg(ex); }
         }
-        // Clone player / monster (no game entity): PlayCurrentState has no game state to re-play, so our layer-0 clip
-        // stayed on it after Stop (bug 12-02) — replay its landing idle clip on L0 (MotionStudio.ReleaseIdle.cs).
-        if (!d.IsYou && d.Ghost != 0) r += MpPlayIdle(d, m.Model);
+        // Every non-You dancer: PlayCurrentState is no hand-back on a Clone player / monster (no game entity, bug 12-02)
+        // and proved unreliable on a photo copy too (take 4, live Babel: OURS mp5 kept playing) — replay its landing idle
+        // clip on L0 (MotionStudio.ReleaseIdle.cs); MpDancerLetGo then verifies L0 (MotionStudio.StopVerify.cs).
+        if (!d.IsYou) r += MpPlayIdle(d, m.Model);
         return r;
     }
 

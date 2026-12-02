@@ -31,6 +31,8 @@ namespace Stellar.PhotoStudio;
 // game's own as_f_base_idle — the very shared cache blob a female clone idles on — so counting held clips as ours rejected
 // Qeno's real idle ("already plays OUR clip") and the you-fallback ("you play OUR clip"). (2) At landing L0 often has no
 // clip yet ("src state 0 has no clip") → the landing read is retried each 250 ms engine poll for ≤ 2 s (.IdleBase.cs).
+// Take 4 (live 2026-12-02, Babel): a PHOTO COPY kept dancing too (L0 = OURS mp5 after "current ok") → the snapshot + replay
+// now cover every non-You dancer, and every release is verified afterwards (MotionStudio.StopVerify.cs).
 // Cold: landing / first lay / Stop — reflection Invoke + VirtualQuery'd raw reads are fine.
 internal sealed partial class MotionStudio
 {
@@ -73,13 +75,13 @@ internal sealed partial class MotionStudio
     }
 
     // ── landing snapshot ──────────────────────────────────────────────────────────────────────────────────────────
-    // when: log tag ("landed" / "first lay" / "landed, retry"). Only Ghost dancers (clone player / monster) need it.
-    // Re-snapshots each call (a re-landed dancer takes its new clip); never takes one of OUR clips. A "landed" miss arms the
+    // when: log tag ("landed" / "first lay" / "landed, retry"). Every non-You dancer: clone player / monster (MpCloneInsert /
+    // MpMonInsert) and, since take 4, photo copies (MpCheckReady — PlayCurrentState failed on one live too). Re-snapshots each call (a re-landed dancer takes its new clip); never takes one of OUR clips. A "landed" miss arms the
     // ≤ 2 s retry (.IdleBase.cs); quiet = a retry's misses aren't logged (only its hit, or the give-up line).
     // Returns true = taken.
     private bool MpIdleSnap(MpDancer d, string when, bool quiet = false)
     {
-        if (d.IsYou || d.Ghost == 0) return false;
+        if (d.IsYou) return false;
         d.IdleClip = 0;
         if (when == "landed") { MpBaseIdleEnsure(); MpIdleRetryArm(d); }   // base idles held for the Stop fallback
         if (d.Uid == 0) { if (!quiet) MpStageLog($"idle snap ({when}) {d.Label}: no uid yet"); return false; }
@@ -133,6 +135,7 @@ internal sealed partial class MotionStudio
             api.PlayClip.Invoke(null, new object?[] { d.Uid, (ushort)0, ebp, MpIdleFade, 0f, 1f, 1f, -1, 1f });
         }
         catch (Exception ex) { return " · idle clip FAILED PlayClip " + ApMsg(ex); }
+        _mpIdleSent = true;   // MpDancerLetGo's immediate verify won't re-send it (.StopVerify.cs)
         return $" · idle clip restored (ptr 0x{p:X}, {src})";
     }
 

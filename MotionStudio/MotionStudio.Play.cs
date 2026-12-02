@@ -190,7 +190,7 @@ internal sealed partial class MotionStudio
             // A running game emote/action would fight our clip: end it first (once per group; a failed lay that
             // retries next tick doesn't re-clear). MotionStudio.ActionClear.cs.
             if (!d.ActCleared) MpClearGameAction(d, d.IsYou ? "You, first pose" : "copy, first pose", idle: false);
-            if (d.Ghost != 0 && d.IdleClip == 0) MpIdleSnap(d, "first lay");   // landing read found none: still idle now
+            if (!d.IsYou && d.IdleClip == 0) MpIdleSnap(d, "first lay");   // landing read found none: still idle now
             if (!MpPlayOn(d.Clip!.Clip, d.Uid, _mpPlayLayer, MpEnterFade, 0f, norm, quiet: false, setLayer: true)) return;
             d.Laid = true;
             d.LastNorm = norm;
@@ -228,8 +228,15 @@ internal sealed partial class MotionStudio
         bool resetIt = reset && (d.Laid || (stop && !d.IsYou && d.Ready && d.Uid != 0));
         if (d.Laid || resetIt)
         {
+            _mpIdleSent = false;
             try { r = MpRelease(d, fade, resetIt); }
             catch (Exception ex) { r = "release failed: " + ApMsg(ex); _services.Log.Warning($"[MotionStudio] release: {ex.Message}"); }
+            // Hand-back checked, not trusted: L0 read now + ≥ 0.3 s later, idle replayed if still OURS (.StopVerify.cs).
+            if (resetIt)
+            {
+                try { MpStopVerify(d, _mpIdleSent); }
+                catch (Exception ex) { MpStageLog($"stop verify: threw {ApMsg(ex)}"); }
+            }
         }
         d.Clip = null; d.Driven = false; d.Laid = false; d.LastNorm = -1f;
         if (d.IsYou) _mpPosComp = null;

@@ -65,7 +65,7 @@ internal sealed partial class MotionStudio
         public string RigHash = "";    // the rig its clip was converted on at the last Play all (MotionStudio.Rigs.cs)
         public MpPlace? Place;         // Place mode anchor + offsets (MotionStudio.Place.cs); lives and dies with the copy
         public bool UiAddLine;         // card: "+ Add a file" was clicked → an empty layer line waits for a pick (.DancerLines.cs)
-        public long IdleClip;          // Ghost dancer: the game idle clip root its L0 played when it landed (0 = none), its
+        public long IdleClip;          // non-You dancer: the game idle clip root its L0 played when it landed (0 = none), its
         public int IdleLen; public ulong IdleHash;   // blob header Length + Hash then — Stop replays it (.ReleaseIdle.cs)
         public float IdleRetryUntil;   // > 0 = the landing snapshot found no clip yet, retried until then (.IdleBase.cs)
     }
@@ -212,6 +212,7 @@ internal sealed partial class MotionStudio
         // A copy of you made mid-emote starts inside that emote (CloneModelForPhoto copies your live action state):
         // back to plain idle before anything drives it (MotionStudio.ActionClear.cs).
         MpClearGameAction(d, $"copy {slot} ready", idle: true);
+        MpIdleSnap(d, "landed");   // its game idle clip for Stop (take 4: PlayCurrentState failed on a photo copy, .ReleaseIdle.cs)
         MpVerifyCopies(slot);
         MpStatusDirty();
     }
