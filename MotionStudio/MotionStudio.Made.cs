@@ -4,15 +4,17 @@ using System.Globalization;
 
 namespace Stellar.PhotoStudio;
 
-// Motion Studio — REGISTRY of every model we create (photo copies, Clone player helpers + ECS clones, monsters, probe
-// ghosts), so none can outlive the stage list unseen (bug hunt 2026-12-02, "the other players keep dancing after Stop").
+// Motion Studio — REGISTRY of every model we create (photo copies, monsters), so none can outlive the stage list unseen
+// (bug hunt 2026-12-02, "the other players keep dancing after Stop").
 // Stop / the dancer list can only reach a model through _mpDancers; a model made by an add whose answer was lost, a cancel
 // racing a landing, or any future path that forgets to recycle would keep whatever we last laid on it and nothing could
 // release it. The registry closes that hole:
-//   • added where a model is born — ApClonePhotoModel, the clone job's CloneModel, the Lua fetch readback, MpMonStart;
+//   • added where a model is born — ApClonePhotoModel, MpMonStart;
 //   • dropped where it is recycled — ApRecyclePhotoModel / MpGhostRecycle (its uid is noted first);
-//   • OWNED = a stage dancer's model / kept helper, the clone job's helper / clone, the monster job's model, a probe ghost,
-//     the Anim Probe's `clone`, a saved line-up's prefetched look (.SongPrefetch.cs). Anything else is an ORPHAN;
+//   • OWNED = a stage dancer's model, the monster job's model, the Anim Probe's `clone`. Anything else is an ORPHAN;
+//   • Clone player models are NOT here: they belong to the framework's summon service (MotionStudio.Summon.cs), which
+//     recycles them itself; a summon not on the stage is released through its handle (until PS 4cc57ed the plugin made
+//     and registered them — helper + ECS clone + prefetched looks);
 //   • MsOrphanSweep (Stop, Clear, a saved line-up rebuilt / cancelled, logout / dispose) releases each orphan to idle,
 //     recycles it and logs one "[MpStage] orphan:" line — expected to stay silent; a line there is a bug to chase.
 // All cold: adds / recycles / sweeps are user actions.
@@ -74,13 +76,9 @@ internal sealed partial class MotionStudio
         {
             if (_mpDancers[i] is not { } d) continue;
             if (MsSame(d.Model, m)) return MpSlotNames[i] + (d.Label != null ? " (" + d.Label + ")" : "");
-            if (MsSame(d.Helper, m)) return MpSlotNames[i] + " helper";
         }
-        if (_mpCloneJob is { } j && (MsSame(j.Clone, m) || MsSame(j.Helper, m))) return "clone add in flight";
         if (_mpMon is { } mon && MsSame(mon.Model, m)) return "monster add / mpmon";
-        foreach (var g in _mpGhosts) if (MsSame(g.Model, m)) return "probe " + g.Label;
         if (MsSame(_apClone, m)) return "anim probe clone";
-        if (MsPreOwns(m.Model)) return "line-up prefetch";   // a saved line-up's prefetched look, not yet claimed (.SongPrefetch.cs)
         return null;
     }
 

@@ -21,7 +21,7 @@ namespace Stellar.PhotoStudio;
 // visibly snaps to idle (MpResetModel's second half). Before a first lay we skip that: our layer-0 PlayClip follows.
 //
 // When:
-//   • a photo copy turns ready (MpCheckReady) and a Clone player copy is inserted (MpCloneInsert) → full clear + idle;
+//   • a photo copy turns ready (MpCheckReady) and a Clone player copy is inserted (MsSumInsert) → full clear + idle;
 //   • right before a dancer's FIRST PlayClip in a group (MpPushDancer: Play all, posed-from-stopped, a copy joining a
 //     running group, Body ON re-lay) → clear without PlayCurrentState, once per dancer per group (ActCleared, reset by
 //     MpStartGroup). Hot-swap / seek never re-lay a dancer, so they are covered by the group-start clear. For You this

@@ -19,7 +19,11 @@ namespace Stellar.PhotoStudio;
 //     SUMMONED chip. Same rule as a nearby copy (user decision 2026-12-02): Pose › Reset this person resets the pose and
 //     keeps the summon; Pose › Remove copy sends it away (SendAwaySummon) — the only way, so the row has no ✕.
 //   • Lifetime: SceneBound + the framework release them on scene end / zone change / logout / unload; Reset scene sends
-//     them all away here (Plugin.Scene.cs). ISummons.Changed re-lists the pickers.
+//     them away here (Plugin.Scene.cs). ISummons.Changed re-lists the pickers.
+//   • Motion Studio's Clone player dancers are summons of this same plugin, so they are listed and posable here too (user
+//     decision 2026-12-02). Remove copy on one sends it away (its dancer leaves the stage, MotionStudio.Summon.cs); Reset
+//     scene leaves them alone (ReleaseSummons skips MotionStudio.OwnsSummon). Unique is per plugin: summoning a player
+//     Motion Studio already has selects that dancer ("… is here already") — the driver wins while it plays.
 // ⚠️ Prototype deviation (reported, not substituted): the header shows "N summoned" only — a summon takes no photo-member
 // slot (fw HasRoomFor → true) and no slot count is exposed.
 //
@@ -93,10 +97,20 @@ public sealed partial class Plugin
     /// <summary>Whether a summon id still stands ready (the posing "seen" check — a summon has no entity transform).</summary>
     private bool SummonReady(EntityId id) => _services.Summons.Find(id) is { State: SummonState.Ready };
 
-    /// <summary>Reset scene: every summon goes (posing targets first — the framework releases them in that order).</summary>
+    /// <summary>Reset scene: every summon THE POSE SECTION made goes (posing targets first — the framework releases them in
+    /// that order). Motion Studio's Clone player dancers are summons of this same plugin (one ISummons list, so they are
+    /// listed and posable here too) but belong to its stage: they stay — Reset scene is a Pose action, and releasing them
+    /// would empty Motion Studio's stage behind the user's back. Remove copy on one still sends it away (its dancer
+    /// leaves the stage cleanly, MotionStudio.Summon.cs).</summary>
     private void ReleaseSummons()
     {
-        if (_services.Summons.Summoned.Count > 0) _services.Summons.ReleaseAll();
+        var list = _services.Summons.Summoned;
+        if (list.Count == 0) return;
+        ISummoned[]? mine = null;
+        int n = 0;
+        for (int i = 0; i < list.Count; i++)
+            if (!_motionStudio.OwnsSummon(list[i].Id)) (mine ??= new ISummoned[list.Count])[n++] = list[i];
+        for (int i = 0; i < n; i++) mine![i].Release();   // a snapshot: each Release changes the live list
     }
 
     /// <summary>Pose › Remove copy on a summon (Plugin.Section.Pose.cs RemovePoseCopy): its pose file off (like Reset scene:

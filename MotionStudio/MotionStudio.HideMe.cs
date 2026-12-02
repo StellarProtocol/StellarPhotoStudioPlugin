@@ -11,7 +11,7 @@ namespace Stellar.PhotoStudio;
 //
 // How (Model-Rendering-Control.md — the game's own face-preview / photo-mode hide): ZModelHelper.SetRenderLayerMaskByRenderType(
 // <your ZModel>, ZRenderingLayerUtils.RENDERING_LAYER_MASK_INVISIBLE, EModelRenderMask.All); DEFAULT to restore. The call
-// and both masks are the ones MotionStudio.CloneShow.cs already binds (MpVisReady: compiled delegate; the masks
+// and both masks are the ones MotionStudio.ModelShow.cs already binds (MpVisReady: compiled delegate; the masks
 // read as PROPERTIES, INVISIBLE may be 0 so presence is checked, not the value).
 // Streaming / an outfit or mount change resets the render layer, so it is re-asserted every MpHideEvery (0.35 s) from the
 // 10 Hz tick BEFORE its idle early-out (it must hold with the window closed). Your model is looked up each pass (a few

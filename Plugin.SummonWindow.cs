@@ -5,7 +5,7 @@ using Stellar.Abstractions.Services;
 namespace Stellar.PhotoStudio;
 
 // "Summon player" window (approved prototype ps-summon-player.html § 2 — the Motion Studio "Clone player" window's look,
-// MotionStudio.CloneWindow.cs / .CloneRows.cs / .CloneAvatar.cs, in Photo Studio's own house kit). 400 px, opened from
+// MotionStudio.CloneWindow.cs / .CloneRows.cs, in Photo Studio's own house kit). 400 px, opened from
 // Pose › PERSON "+ Summon" centred on Photo Studio and in front (WindowCenterer.OpenCentred):
 //   ToolHeader   40 px accent tile + Motion Studio's pre-drawn "clone" people glyph (Resources/motion/clone-<size>.png —
 //                not in the icons/<size>/ index; a second EmbeddedResource of the same file is NETSDK1022), "Summon player",

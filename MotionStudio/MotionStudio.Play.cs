@@ -21,7 +21,7 @@ namespace Stellar.PhotoStudio;
 //   Resume       → the clock continues from the paused time (the same pill).
 //   Stop         → every dancer released + reset (ResetAction + PlayCurrentState — ECS-Animation-Rukhanka.md: never
 //                  StopAnimatorLayer on layer 0), clips stay cached. Every copy STAYS on the stage — photo copies,
-//                  Clone player copies and mpghostplay ghosts alike (row, motion pick, position kept).
+//                  Clone player summons and monsters alike (row, motion pick, position kept).
 //   You walk    → (moved > 0.25 m) your row lets go: no more PlayClips on you, NO reset (the game's locomotion already
 //                  owns the base layer — a reset would snap it); the copies dance on.
 internal sealed partial class MotionStudio
@@ -204,11 +204,10 @@ internal sealed partial class MotionStudio
     }
 
     // ── Stop / let go ─────────────────────────────────────────────────────────────────────────────────────────────
-    // Stop ends the dance only; it removes NO model (user 11-18). Cloned players are copies like any other: they keep their
-    // row and get the same release + reset, and their visibility / weapon re-assert keeps running (MpGhostShowTick sees
-    // them on the stage). A Clone player add in flight is left to finish: its Insert step only waits out Loading, and
-    // after Stop the state is Idle, so it lands as an ordinary idle row (MotionStudio.Clone.cs). Probe ghosts
-    // (mpghost*, MotionStudio.Ghost.cs) follow the same rule: off-stage ones go on mpghostclear / logout / dispose.
+    // Stop ends the dance only; it removes NO model (user 11-18). Cloned players (framework summons) are copies like any
+    // other: they keep their row and get the same release + reset + verify (their visibility / weapon hide is the
+    // framework's). A Clone player add in flight is left to finish: it only waits out Loading, and after Stop the state is
+    // Idle, so it lands as an ordinary idle row (MotionStudio.Summon.cs).
     // Cloth: Stop never touched it — a hand-off uid stays off and a pending one-frame re-enable still fires, as on photo
     // copies; MpRecycle forgets the uid, MpClothShutdown turns everything back on before the copies are recycled.
     private void MpStop()
@@ -399,18 +398,17 @@ internal sealed partial class MotionStudio
         if (MpGroupActive) MpStopGroup(reset: true);
         else MpDriveStop();
         MsRestoreCancel("logout / dispose"); // a saved line-up being rebuilt: queue dropped (.SongRestore.cs)
-        MpCloneCancel("logout / dispose");   // a Clone player add in flight: both models recycled
+        MsSumCancelAll("logout / dispose");  // Clone player summons not on the stage yet: released (.Summon.cs)
         MpMonClear("logout / dispose");      // an mpmon probe model not (yet) on the stage (.Monster.cs)
         MpClothShutdown();   // cloth we switched off goes back on while the copies still exist (.Cloth.cs)
-        MpGhostClearAll(stage: false);   // ghost probe models not on the stage (stage ghosts recycle below)
         for (int i = _mpCopyCount; i >= 1; i--)
         {
             if (_mpDancers[i] is { } d) MpRecycle(d, i);
             _mpDancers[i] = null;
         }
         _mpCopyCount = 0;
+        _msDeadRows = false;
         try { MsMadeReset(); } catch { }   // orphans recycled, registry emptied (MotionStudio.Made.cs)
-        MsPreReset();                      // dropped line-up fetches can't answer any more (.SongPrefetch.cs)
         _mpState = MpState.Idle;
         MpVisReset();   // the next login reads your layer / ECS mask again
         foreach (var e in _mpCache) { try { MpFree(e); } catch { } }

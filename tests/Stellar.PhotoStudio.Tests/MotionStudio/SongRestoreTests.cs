@@ -177,4 +177,48 @@ public sealed class SongRestoreTests
         Assert.Equal(-PlaceMath.UpMax, up);
         Assert.Equal(-90, turn, 9);
     }
+
+    // Clone player on fw ISummons (12-02): a saved player is re-summoned by its charId as a number, right at its place.
+    [Theory]
+    [InlineData("123456789012345", 123456789012345L)]
+    [InlineData("42", 42L)]
+    [InlineData("0", 0L)]
+    [InlineData("", 0L)]
+    [InlineData(null, 0L)]
+    [InlineData("12a", 0L)]
+    [InlineData("-5", 0L)]
+    [InlineData("1234567890123456", 0L)]   // 16 digits: never saved (not exact as a Lua number) → not summoned
+    public void CharIdOf_takes_only_valid_saved_charIds(string? s, long want) => Assert.Equal(want, SongRestore.CharIdOf(s));
+
+    [Fact]
+    public void WorldAt_is_the_place_mode_world_of_the_saved_offsets()
+    {
+        var anchor = new V3(10, 5, -3);
+        var p = new SongPlace { Side = 1.5, Forward = 2, Height = 0.25, Turn = 90 };
+        SongRestore.WorldAt(anchor, -120, p, out var pos, out double yaw);
+        SongRestore.ToOffsets(p, out double side, out double fwd, out double up, out double turn);
+        var expect = PlaceMath.World(anchor, -120, side, fwd, up);
+        Assert.Equal(expect.X, pos.X, 9);
+        Assert.Equal(expect.Y, pos.Y, 9);
+        Assert.Equal(expect.Z, pos.Z, 9);
+        Assert.Equal(-30, yaw, 9);
+        // and saving it back from there gives the same offsets (round trip with ToPlace)
+        var back = SongRestore.ToPlace(anchor, -120, pos, yaw)!;
+        Assert.Equal(1.5, back.Side, 3);
+        Assert.Equal(2, back.Forward, 3);
+        Assert.Equal(0.25, back.Height, 3);
+        Assert.Equal(90, back.Turn, 1);
+    }
+
+    [Fact]
+    public void WorldAt_without_a_saved_place_is_the_anchor_facing_its_way_and_wild_offsets_are_clamped()
+    {
+        var anchor = new V3(1, 2, 3);
+        SongRestore.WorldAt(anchor, 370, null, out var pos, out double yaw);
+        Assert.Equal(1, pos.X); Assert.Equal(2, pos.Y); Assert.Equal(3, pos.Z);
+        Assert.Equal(10, yaw, 9);
+        SongRestore.WorldAt(anchor, 0, new SongPlace { Side = 999, Forward = double.NaN }, out pos, out _);
+        Assert.Equal(1 + PlaceMath.SideMax, pos.X, 9);   // yaw 0: side = +X, clamped to the copy range
+        Assert.Equal(3, pos.Z, 9);                        // NaN forward → 0
+    }
 }

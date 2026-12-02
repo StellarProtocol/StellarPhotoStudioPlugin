@@ -56,6 +56,24 @@ internal static class SongRestore
         return true;
     }
 
+    /// <summary>A saved charId as the number the summon service takes (fw 2.38 ISummons.Summon); 0 = not a valid charId
+    /// (<see cref="ValidCharId"/>: plain digits, ≤ 15 of them, not "0").</summary>
+    public static long CharIdOf(string? s) =>
+        ValidCharId(s) && long.TryParse(s, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out long v)
+            ? v : 0L;
+
+    /// <summary>Where a saved dancer stands in the world when the line-up is rebuilt: the restore's anchor (YOUR spot +
+    /// facing at Use this song) ⊕ the saved offsets — the same anchor frame and clamps Place mode writes with
+    /// (<see cref="ToOffsets"/> → <see cref="PlaceMath.World(V3, double, double, double, double)"/>). No saved place = on
+    /// the anchor, facing its way. Used to summon a saved player right at its place.</summary>
+    public static void WorldAt(V3 anchor, double anchorYaw, SongPlace? p, out V3 pos, out double yaw)
+    {
+        if (p == null) { pos = anchor; yaw = PlaceMath.WrapDeg(anchorYaw); return; }
+        ToOffsets(p, out double side, out double fwd, out double up, out double turn);
+        pos = PlaceMath.World(anchor, anchorYaw, side, fwd, up);
+        yaw = PlaceMath.WorldYaw(anchorYaw, turn);
+    }
+
     /// <summary>The add steps for saved positions 1..n−1 (n = the planned dancer count, ≤ maxDancers), in saved order.</summary>
     public static List<RestoreStep> Steps(SongSetup setup, int maxDancers)
     {

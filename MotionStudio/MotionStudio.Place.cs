@@ -179,7 +179,7 @@ internal sealed partial class MotionStudio
     }
 
     // ZModel.SetAttrGoPosition(Vector3) / SetAttrGoRotation(Quaternion) as `(object m, v) => ((ZModel)m).M(v)` — expression
-    // trees bind interop instance methods fine (MotionStudio.CloneShow.cs MpVisBind, CameraGame.cs). Reflection fallback
+    // trees bind interop instance methods fine (MotionStudio.ModelShow.cs MpVisBind, CameraGame.cs). Reflection fallback
     // (allocates per call) only if the compile fails, logged.
     private bool MpPlaceBind()
     {

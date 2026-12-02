@@ -75,7 +75,7 @@ internal sealed partial class MotionStudio
     }
 
     // ── landing snapshot ──────────────────────────────────────────────────────────────────────────────────────────
-    // when: log tag ("landed" / "first lay" / "landed, retry"). Every non-You dancer: clone player / monster (MpCloneInsert /
+    // when: log tag ("landed" / "first lay" / "landed, retry"). Every non-You dancer: clone player / monster (MsSumInsert /
     // MpMonInsert) and, since take 4, photo copies (MpCheckReady — PlayCurrentState failed on one live too). Re-snapshots each call (a re-landed dancer takes its new clip); never takes one of OUR clips. A "landed" miss arms the
     // ≤ 2 s retry (.IdleBase.cs); quiet = a retry's misses aren't logged (only its hit, or the give-up line).
     // Returns true = taken.

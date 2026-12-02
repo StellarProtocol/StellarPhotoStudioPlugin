@@ -1,46 +1,31 @@
 using System;
-using System.Collections;
-using System.Globalization;
 using System.Linq.Expressions;
-using System.Reflection;
 using Stellar.Abstractions.Services;
 
 namespace Stellar.PhotoStudio;
 
-// Motion Studio — make absent-player models DRAW, and hide the weapon on cloned players. Shared by the Clone player stage
-// clones (MotionStudio.Clone.cs) and the ghost probe (mpghostshow / mpghostplay, .Ghost*.cs): ONE re-assert pass
-// covers both, so they never fight over a model.
+// Motion Studio — make our own non-copy models DRAW: the Add monster models (MotionStudio.Monster.cs). Clone player summons
+// are kept visible (and weaponless) by the framework's summon service, so this pass skips them (MpGhostOnStage /
+// MpGhostShowTick) — two passes on one model would fight. Until PS 4cc57ed this file (then MotionStudio.CloneShow.cs) also
+// hid the cloned players' weapon and kept / recycled their classic helper model.
 //
 // Why (ECS-Animation-Rukhanka.md "Absent-player ghost VISIBLE"): GenModelByLuaSocialData AND CloneModel(…, ECS) put the
 // model on Unity layer 30 'Invisible' (not in Camera.main's culling mask). The in-game fix (aec80aa, mpghostshow) copies
 // your model's layer 10 'Player' onto it; streaming / attr refreshes put render state back (Model-Rendering-Control.md),
-// so it is re-asserted every MpGhostShowEvery (0.4 s) while a ghost or clone exists. The steps kept (bits of
-// _mpVisSteps, `mpclone steps <hex>` switches them for an in-game isolation — which one is really needed is not known):
+// so it is re-asserted every MpGhostShowEvery (0.4 s) while such a model is on the stage. The steps (bits of MpVisSteps;
+// which one is really needed was never isolated):
 //   1  ZModel.SetAttrGoLayer(<your layer>)
-//   2  ZModelHelper.SetRenderLayerMaskByRenderType(model, RENDERING_LAYER_MASK_DEFAULT, All — or All minus Weapon on a
-//      clone whose weapon is hidden, so DEFAULT never touches the weapon parts)
+//   2  ZModelHelper.SetRenderLayerMaskByRenderType(model, RENDERING_LAYER_MASK_DEFAULT, All)
 //   4  ECSModelResourceManager.SetLayer(uid, <your layer>)
 //   8  ECSModelResourceManager.SetRenderLayerMask(uid, <your ECS renderingLayerMask_>)
-//   16 weapon hide (clones only): SetRenderLayerMaskByRenderType(model, RENDERING_LAYER_MASK_INVISIBLE, Weapon = 24576),
-//      sent LAST in the same pass. The weapon is its own render part (WeaponR 13 / WeaponL 14) registered in the model's
-//      RenderComp — its own ECS object with its own uid, so the uid-level steps 4/8 on the BODY uid don't reach it, and the
-//      by-render-type mask is the game's own per-part hide (verified on the local player's ECS model, Model-Rendering-
-//      Control.md). The weapon streams in after the body → the re-assert catches it. ⚠️ Not yet seen on an ECS CLONE.
-//   32 keep the classic helper model alive until the clone is removed (default OFF = recycled as soon as the clone is in)
-//   64 once, when a clone joins the stage: RenderComp.SetRenderActive(true, every source) — part of the validated
-//      mpghostshow run, but the diag showed the renderers already enabled, so it is not re-asserted (reflection, cold)
 // Never ECSZModelGameObject.SetRenderActive (throws NotImplementedException). The pass costs no reflection: every call is
 // bound once into a delegate (expression trees bind IL2CPP proxies fine — Plugin-Performance-Rules.md §6) and the layer /
-// masks are read once per login from your model, so a pass is a few native calls per model and 0 B.
+// masks are read once per login from your model, so a pass is a few native calls per model and 0 B. HIDE ME
+// (MotionStudio.HideMe.cs) shares the bound mask call and the DEFAULT / INVISIBLE masks.
 internal sealed partial class MotionStudio
 {
-    private const int MpVisGoLayer = 1, MpVisMask = 2, MpVisEcsLayer = 4, MpVisEcsMask = 8, MpVisNoWeapon = 16, MpVisKeepHelper = 32,
-                      MpVisRenderActive = 64;
-    private const int MpVisDefaultSteps = MpVisGoLayer | MpVisMask | MpVisEcsLayer | MpVisEcsMask | MpVisNoWeapon | MpVisRenderActive;
-    private const uint MpWeaponRender = 24576u;                        // EModelRenderMask.Weapon = WeaponR 8192 | WeaponL 16384
-    private const uint MpBodyRender = MpAllRender & ~MpWeaponRender;   // every part but the weapon
-
-    private int _mpVisSteps = MpVisDefaultSteps;   // probe-tunable, not persisted
+    private const int MpVisGoLayer = 1, MpVisMask = 2, MpVisEcsLayer = 4, MpVisEcsMask = 8;
+    private const int MpVisSteps = MpVisGoLayer | MpVisMask | MpVisEcsLayer | MpVisEcsMask;
 
     private static bool _mpVisBound, _mpVisBindTried;
     private static Action<object, int>? _mpSetGoLayer;
@@ -53,40 +38,29 @@ internal sealed partial class MotionStudio
     private uint _mpVisEcsMask;
     private bool _mpVisErrLogged;
 
-    // ── re-assert pass (Anim Probe 4 Hz poll → every MpGhostShowEvery) ────────────────────────────────────────────
+    // ── re-assert pass (engine 4 Hz poll → every MpGhostShowEvery, while a monster is on the stage) ─────────────────
     private void MpGhostShowTick()
     {
         if (MpNow < _mpGhostShowNext) return;
         _mpGhostShowNext = MpNow + MpGhostShowEvery;
         if (_services.ClientState.Phase != Stellar.Abstractions.Domain.GamePhase.World || !MpVisReady()) return;
-        bool any = false;
         for (int i = 1; i <= _mpCopyCount; i++)
-            if (_mpDancers[i] is { Ghost: not 0, Model: { } m } d) { any = true; MpVisApply(m, d.Uid, d.NoWeapon); }
-        if (_mpGhostShowOn)
-            foreach (var g in _mpGhosts)
-            {
-                any = true;
-                if (g.Uid == 0) { try { g.Uid = ApModelOf(g.Model).Uid; } catch { } }   // probe ghosts only, until the uid is in
-                MpVisApply(g.Model, g.Uid, false);
-            }
-        if (!any) _mpGhostShowOn = false;
+            if (_mpDancers[i] is { Ghost: not 0, Summon: null, Model: { } m } d) MpVisApply(m, d.Uid);
     }
 
-    // One model: the kept steps in order, weapon hide last. A failing call is logged once per login (cold).
-    private void MpVisApply(object model, uint uid, bool hideWeapon)
+    // One model: the steps in order. A failing call is logged once per login (cold).
+    private void MpVisApply(object model, uint uid)
     {
-        int st = _mpVisSteps;
-        bool noWeapon = hideWeapon && (st & MpVisNoWeapon) != 0;
+        const int st = MpVisSteps;
         try
         {
             if ((st & MpVisGoLayer) != 0) _mpSetGoLayer!(model, _mpVisLayer);
-            if ((st & MpVisMask) != 0) _mpSetMaskByType!(model, _mpMaskDefault, noWeapon ? MpBodyRender : MpAllRender);
+            if ((st & MpVisMask) != 0) _mpSetMaskByType!(model, _mpMaskDefault, MpAllRender);
             if (uid != 0)
             {
                 if ((st & MpVisEcsLayer) != 0) _mpEcsSetLayer!(uid, _mpVisLayer);
                 if ((st & MpVisEcsMask) != 0) _mpEcsSetMask!(uid, _mpVisEcsMask);
             }
-            if (noWeapon) _mpSetMaskByType!(model, _mpMaskInvisible, MpWeaponRender);
         }
         catch (Exception ex)
         {
@@ -124,7 +98,7 @@ internal sealed partial class MotionStudio
         _mpVisLayer = layer;
         _mpVisEcsMask = ecsMask != 0 ? ecsMask : _mpMaskDefault;
         MpStageLog($"visibility: layer {_mpVisLayer}, ECS mask 0x{_mpVisEcsMask:X}, DEFAULT 0x{_mpMaskDefault:X}, " +
-                   $"INVISIBLE 0x{_mpMaskInvisible:X}, steps 0x{_mpVisSteps:X}");
+                   $"INVISIBLE 0x{_mpMaskInvisible:X}, steps 0x{MpVisSteps:X}");
         return true;
     }
 

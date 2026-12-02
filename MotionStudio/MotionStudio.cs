@@ -18,8 +18,8 @@ namespace Stellar.PhotoStudio;
 //   File pickers = framework ComboBoxElement (.Combos.cs). Songs: .Songs.cs, .SongStore.cs, .SongUse.cs (pure: Songs\).
 // Game side: conversion queue + clip cache .Load.cs · group / shared clock .Play.cs · per-tick drive .CopyDrive.cs ·
 // layer / release / readiness .Anim.cs · VMD face (Face chip) .Face.cs + .FaceBind.cs · Body chip .Body.cs ·
-// "move copy here" pin .Move.cs · Clone player (absent player → copy): window .CloneWindow.cs + .CloneRows.cs, add job
-// .Clone.cs, visibility + weapon hide .CloneShow.cs, Lua search / look .GhostLua.cs, ghost models .Ghost.cs.
+// "move copy here" pin .Move.cs · Clone player (absent player → copy, on the framework's ISummons): window
+// .CloneWindow.cs + .CloneRows.cs, add + stage life .Summon.cs; our own non-copy models (monsters) .Ghost.cs + .ModelShow.cs.
 // Add monster (a monster body → copy): window .MonsterWindow.cs + .MonsterRows.cs, list + tags .MonsterList.cs, add job
 // .Monster.cs + .MonsterRig.cs. "Motion fixes" (per-file Kind / T-pose / 60 FPS): window .FixesWindow.cs + help popover
 // .FixesTip.cs, state + re-conversion .Fixes.cs.
@@ -79,6 +79,7 @@ internal sealed partial class MotionStudio
         DisposeMsLink();    // Link socket closed (non-blocking), pending start dropped, Developer Mode unsubscribed (.Link.cs)
         DisposeMpStart();   // hotkeys + any running count-in
         CloseClonePlayer();
+        MpcDetachSearch();   // a search still out answers into nothing (.CloneWindow.cs)
         DisposeMpMonster();   // list-build timer + the Add monster window
         CloseMotionFixes();
         MpPlaceDispose();   // Place mode off, gizmo overlay destroyed (.PlaceInput.cs)

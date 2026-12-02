@@ -4,8 +4,8 @@ using Stellar.Abstractions.Services;
 
 namespace Stellar.PhotoStudio;
 
-// Motion Studio — the shared constants + cold reflection helpers of the ghost / clone visibility re-assert
-// (MotionStudio.CloneShow.cs). Kept from the Experiment plugin's MotionStudio.GhostDiag.cs; its render
+// Motion Studio — the shared constants + cold reflection helpers of the monster visibility re-assert
+// (MotionStudio.ModelShow.cs). Kept from the Experiment plugin's MotionStudio.GhostDiag.cs; its render
 // diagnostics (`mpghostdiag` / `mpghostshow`) are research probes and were not ported.
 internal sealed partial class MotionStudio
 {
@@ -13,7 +13,6 @@ internal sealed partial class MotionStudio
     private const float MpGhostShowEvery = 0.4f;            // re-assert throttle (≤ 3 Hz)
     private const string ApModelHelper = "Panda.ZGame.ZModelHelper";
 
-    private bool _mpGhostShowOn;
     private float _mpGhostShowNext;
 
     // ── helpers (cold paths) ──────────────────────────────────────────────────────────────────────────────────────

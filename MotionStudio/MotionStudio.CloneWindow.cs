@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using Stellar.Abstractions.Domain;
 using Stellar.Abstractions.Services;
 
@@ -14,7 +15,9 @@ namespace Stellar.PhotoStudio;
 //                72 px "Add" (Primary on every row) — MotionStudio.CloneRows.cs. 5 rows of height, scrolls
 //                past 5; an empty / searching / nothing-found message fills the same height.
 // States: empty · searching · nothing found · cooldown · adding ("…") · added (row green ~1 s, "Added as Copy N", header
-// ~3 s) · stage full (Add recessed + header) · failed (red sub-line). The add itself: MotionStudio.Clone.cs.
+// ~3 s) · stage full (Add recessed + header) · failed (red sub-line). The add itself: MotionStudio.Summon.cs.
+// Search = the framework's ISummons.Search (fw 2.38.0: name, or a UID looked up directly; matches + portraits + the game's
+// shared search cooldown — Framework-Summon-Service.md); this window keeps only its own look and texts.
 // Localized (ms.clone.*): the search / add state is kept as WHAT happened (kind, query, count, match, slot) and its texts
 // are rebuilt only when that state or the language (_msLangGen) changes, so a language switch relabels a message on screen.
 //
@@ -22,7 +25,6 @@ namespace Stellar.PhotoStudio;
 // only while the window is shown and only when what they show changes; every row Func hands back cached strings.
 internal sealed partial class MotionStudio
 {
-    private enum MpcFind { Found, NoneFound, Error, Cooldown }
     private enum MpcFindState { Idle, Searching, Found, NoneFound, Cooldown, Error }
 
     private const float MpcW = 400f;
@@ -37,8 +39,9 @@ internal sealed partial class MotionStudio
     private WindowCenterer _mpcCenterer = null!;
 
     private string _mpcQuery = "", _mpcAsked = "";
-    private float _mpcCdUntil;                 // next search the game allows (MpNow)
-    private int _mpcWaitN = -1, _mpcWaitGen = -1;
+    private ISummonSearch? _mpcSearch;         // the last search (its Matches are the MATCHES rows)
+    private Action _mpcOnSearch = null!;
+    private int _mpcWaitN = -1, _mpcWaitGen = -1;   // whole seconds of the game's search cooldown shown on the pill
     private string _mpcWaitLabel = "";
     // Search state (what happened) → _mpcMsg (MATCHES panel while there are no rows) + _mpcFindNote (header line), rebuilt
     // by MpcBuildFind only when the state or the language changes.
@@ -50,7 +53,7 @@ internal sealed partial class MotionStudio
     private string _mpcStatus = "";
     private int _mpcTone;                      // 0 muted · 1 green · 2 red
 
-    private MpMatch? _mpcDoneFor, _mpcFailFor;
+    private SummonMatch? _mpcDoneFor, _mpcFailFor;
     private int _mpcDoneSlot;
     private float _mpcDoneAt = -100f;
     private string _mpcDoneSub = "", _mpcDoneNote = "", _mpcFailNote = "", _mpcLoadingNote = "";
@@ -63,6 +66,7 @@ internal sealed partial class MotionStudio
 
     private void InitMpClone()
     {
+        _mpcOnSearch = MpcOnSearchChanged;
         _mpcWindow = RegisterWindow("photostudio.motionstudio.cloneplayer", _loc.T("ms.clone.title"), 29, BuildCloneRoot(), MpcW, MpInWorld);
         _mpcCenterer = new WindowCenterer(_services.Framework, _mpcWindow, WindowCenterer.CentreOf(_mpWindow));
     }
@@ -81,45 +85,56 @@ internal sealed partial class MotionStudio
     }
 
     // ── state ─────────────────────────────────────────────────────────────────────────────────────────────────────
-    private bool MpcCanSearch => !_mpFindPending && MpNow >= _mpcCdUntil;
-    private bool MpcCanAdd => _mpCloneJob == null && !MpMonBusy && _mpFetchOwner == MpFetchOwner.None && MpStageUsed < MpMaxCopies &&
-                              _mpState != MpState.Loading && MpInWorld();
+    private static readonly IReadOnlyList<SummonMatch> MpcNoMatches = Array.Empty<SummonMatch>();
+
+    // The rows: the last search's matches once Found (the same list instance until the next search — no allocation).
+    private IReadOnlyList<SummonMatch> MpcMatches => _mpcSearch is { State: SummonSearchState.Found } s ? s.Matches : MpcNoMatches;
+
+    // SearchCooldown = the game's shared friend-search cooldown (no game read, fine per frame).
+    private bool MpcCanSearch => _mpcSearch is not { State: SummonSearchState.Searching } && _services.Summons.SearchCooldown <= 0f;
+    private bool MpcCanAdd => _mpcAdd == null && !MpMonBusy && MpStageUsed < MpMaxCopies && _mpState != MpState.Loading &&
+                              MpInWorld() && _services.Summons.IsAvailable;
 
     private void MpcSearch()
     {
         string q = _mpcQuery.Trim();
         if (q.Length == 0 || !MpcCanSearch) return;
-        if (!MpFindStart(q, fromProbe: false))
-        {
-            MpcSetFind(MpcFindState.Error);
-            return;
-        }
-        MpcSearchStarted(q);
-    }
-
-    // A search went out (window or probe mpfind): rows cleared, "Searching…".
-    private void MpcSearchStarted(string q)
-    {
+        MpcDetachSearch();
         _mpcAsked = q;
-        _mpMatches.Clear();
         _mpcFailFor = null;
         _mpcScrollReset = true;
+        var s = _services.Summons.Search(q);
+        if (s == null) { MpStageLog($"search '{q}': not available right now"); MpcSetFind(MpcFindState.Error); return; }
+        _mpcSearch = s;
+        s.Changed += _mpcOnSearch;
         MpcSetFind(MpcFindState.Searching);
+        MpcOnSearchChanged();   // a cooldown refusal is answered at once (no Changed follows)
     }
 
-    // GhostLua's answer. cd = the game's search cooldown (Found / NoneFound) or the seconds still to wait (Cooldown).
-    private void MpcSearchDone(MpcFind kind, float cd)
+    // The search answered (once) — or was born answered.
+    private void MpcOnSearchChanged()
     {
-        if (cd > 0f) _mpcCdUntil = MpNow + cd;
-        switch (kind)
+        var s = _mpcSearch;
+        if (s == null || s.State == SummonSearchState.Searching) return;
+        s.Changed -= _mpcOnSearch;
+        switch (s.State)
         {
-            case MpcFind.Found:     MpcSetFind(MpcFindState.Found, _mpMatches.Count); break;
-            case MpcFind.NoneFound: MpcSetFind(MpcFindState.NoneFound); break;
-            case MpcFind.Cooldown:  MpcSetFind(MpcFindState.Cooldown); break;
-            default:                MpcSetFind(MpcFindState.Error); break;
+            case SummonSearchState.Found:     MpcSetFind(MpcFindState.Found, s.Matches.Count); break;
+            case SummonSearchState.NoneFound: MpcSetFind(MpcFindState.NoneFound); break;
+            case SummonSearchState.Cooldown:  MpcSetFind(MpcFindState.Cooldown); break;
+            default:
+                MpStageLog($"search '{s.Text}': failed (no answer / server error)");
+                MpcSetFind(MpcFindState.Error);
+                break;
         }
         _mpcScrollReset = true;
         MpcUiTick();
+    }
+
+    private void MpcDetachSearch()
+    {
+        if (_mpcSearch != null) _mpcSearch.Changed -= _mpcOnSearch;
+        _mpcSearch = null;
     }
 
     private void MpcSetFind(MpcFindState state, int n = 0)
@@ -157,9 +172,8 @@ internal sealed partial class MotionStudio
     }
 
     // The add finished: row flashes ~1 s, "Added as Copy N" on it and in the header ~3 s (texts built by MpcUiTick).
-    private void MpcAdded(MpMatch m, int slot)
+    private void MpcAdded(SummonMatch m, int slot)
     {
-        MsRestoreDone(m, slot);   // a saved song re-fetching this player: its dance / place now (.SongRestore.cs)
         _mpcDoneFor = m;
         _mpcDoneSlot = slot;
         _mpcDoneAt = MpNow;
@@ -168,9 +182,8 @@ internal sealed partial class MotionStudio
         MpcUiTick();
     }
 
-    private void MpcFailed(MpMatch m)
+    private void MpcFailed(SummonMatch m)
     {
-        MsRestoreDone(m, -1);
         _mpcFailFor = m;
         _mpcFailGen = -1;
         MpcUiTick();
@@ -179,7 +192,8 @@ internal sealed partial class MotionStudio
     // ── 4 Hz while shown (and on every state change): header line + countdown label ──────────────────────────────
     private void MpcUiTick()
     {
-        int left = MpNow < _mpcCdUntil ? (int)MathF.Ceiling(_mpcCdUntil - MpNow) : 0;
+        float cd = _services.Summons.SearchCooldown;
+        int left = cd > 0f ? (int)MathF.Ceiling(cd) : 0;
         if (left != _mpcWaitN || _mpcWaitGen != _msLangGen)
         {
             _mpcWaitN = left;
@@ -201,7 +215,7 @@ internal sealed partial class MotionStudio
         }
         string s;
         int tone = 0;
-        var job = _mpCloneJob;
+        var job = _mpcAdd;
         if (_mpcDoneFor != null && MpNow - _mpcDoneAt < MpcAddedNoteSec) { s = _mpcDoneNote; tone = 1; }
         else if (job != null)
         {
@@ -209,7 +223,7 @@ internal sealed partial class MotionStudio
             {
                 _mpcLoadingFor = job;
                 _mpcLoadingGen = _msLangGen;
-                _mpcLoadingNote = LF("ms.clone.loading", job.Match.Name);
+                _mpcLoadingNote = LF("ms.clone.loading", job.Name);
             }
             s = _mpcLoadingNote;
         }
@@ -220,7 +234,7 @@ internal sealed partial class MotionStudio
         _mpcTone = tone;
     }
 
-    private MpCloneJob? _mpcLoadingFor;
+    private MsSumAdd? _mpcLoadingFor;
 
     private ColorRgba MpcStatusColor() => _mpcTone switch { 1 => StatusOn, 2 => ErrorText, _ => MutedColor() };
 
@@ -253,7 +267,7 @@ internal sealed partial class MotionStudio
                     s => _mpcQuery = s ?? "") { SingleLine = true, AutoFocus = true }, Width: MpcInputW),
                 new CellElement(new ConditionalElement(() => MpcCanSearch,
                     MpcTightPill(() => L("ms.clone.searchBtn"), PrimaryFill, PrimaryText, MpcSearch, MpcSearchW),
-                    MpcTightRecessed(() => MpNow < _mpcCdUntil ? _mpcWaitLabel : L("ms.clone.searchBtn"), PanelColor, MpcSearchW)),
+                    MpcTightRecessed(() => _mpcWaitN > 0 ? _mpcWaitLabel : L("ms.clone.searchBtn"), PanelColor, MpcSearchW)),
                     Width: MpcSearchW),
             }, Gap: MpRowGap)),
         SectionPanel(() => L("ms.clone.matches"), () => L("ms.clone.matchesHint"), MpcMatchesBody()),   // MotionStudio.CloneRows.cs

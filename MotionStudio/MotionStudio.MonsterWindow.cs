@@ -91,7 +91,7 @@ internal sealed partial class MotionStudio
 
     // ── state ─────────────────────────────────────────────────────────────────────────────────────────────────────
     // One add at a time across Clone player and Add monster; the add holds a stage slot from the click on (MpStageUsed).
-    private bool MpmCanAdd => !MpMonBusy && _mpCloneJob == null && _mpFetchOwner == MpFetchOwner.None &&
+    private bool MpmCanAdd => !MpMonBusy && _mpcAdd == null &&
                               MpStageUsed < MpMaxCopies && _mpState != MpState.Loading && MpInWorld();
 
     private void MpmAdd(MpmBody b)

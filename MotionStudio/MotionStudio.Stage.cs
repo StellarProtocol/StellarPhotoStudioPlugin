@@ -2,6 +2,7 @@ using System;
 using System.Globalization;
 using System.Text;
 using Il2CppInterop.Runtime.InteropTypes;
+using Stellar.Abstractions.Services;
 
 namespace Stellar.PhotoStudio;
 
@@ -48,16 +49,18 @@ internal sealed partial class MotionStudio
         public bool Laid;              // its first PlayClip (SetAnimatorLayerData + fade-in) was sent
         public bool ActCleared;        // the game's action/emote was cleared off it this group (MotionStudio.ActionClear.cs)
         public bool IsMonster;         // an Add monster dancer (no game emotes → never cleared)
-        public string SrcCharId = "";  // Clone player: the charId it was fetched by (Save setup "source", .SongRestore.cs)
+        public string SrcCharId = "";  // Clone player: the charId it was summoned by (Save setup "source", .SongRestore.cs)
         public int SrcModelId;         // Add monster: the body ModelID it was made from (same use)
         public float LastNorm = -1f;   // last normTime sent (skip unchanged)
         public MpFace? Face;           // face driven (MotionStudio.Face.cs); null = normal game face
         public bool FaceTried;         // attach attempted this group (a failure isn't retried every tick)
-        public int Ghost;              // 0 = photo copy; else an absent-player model (MotionStudio.Ghost.cs kind): a probe
-                                       // ghost (mpghostplay) or a Clone player copy (MotionStudio.Clone.cs)
+        public int Ghost;              // 0 = photo copy; else a model that is not a clone of you (MotionStudio.Ghost.cs kind):
+                                       // a Clone player summon or an Add monster model — own rig, own idle
         public string? Label;          // row label instead of "Copy N" (Clone player: the player's name)
-        public bool NoWeapon;          // weapon hidden by the visibility pass (Clone player copies)
-        public object? Helper;         // the classic social-data model, only when kept alive (`mpclone steps` bit 32)
+        public ISummoned? Summon;      // Clone player: the framework summon that owns Model (MotionStudio.Summon.cs) — never
+                                       // recycled here, Release()d; null once released (by us or elsewhere)
+        public Action? SummonHook;     // its StateChanged handler (Released elsewhere → the row goes)
+        public bool Gone;              // its summon was released elsewhere mid-load: dead row, removed once the load ends
         public double Skirt = -1;      // skirt-follow override 0..1 for THIS dancer (-1 = the global setting); not saved,
                                        // dies with the copy (MotionStudio.Skirt.cs)
         public int SkirtMode = -1;     // skirt weight-mode override: -1 = global, 0 = fixed, 1 = dynamic (same lifetime)
@@ -90,12 +93,12 @@ internal sealed partial class MotionStudio
     private MpDancer MpYou => _mpDancers[0] ??= new MpDancer { IsYou = true, Ready = true };
     private MpDancer? MpDancerAt(int slot) => slot >= 0 && slot <= _mpCopyCount ? _mpDancers[slot] : null;
     private bool MpCanAddCopy => MpStageUsed < MpMaxCopies && !_mpCloneBlocked && _mpState != MpState.Loading;
-    // Copies on stage + a Clone player / Add monster add in flight (each holds a slot from the click on, .Clone.cs /
-    // .Monster.cs; only one runs at a time).
-    private int MpStageUsed => _mpCopyCount + (_mpCloneJob != null ? 1 : 0) + (MpMonBusy ? 1 : 0);
+    // Copies on stage + Clone player summons not landed yet + an Add monster add in flight (each holds a slot from the
+    // click on, .Summon.cs / .Monster.cs).
+    private int MpStageUsed => _mpCopyCount + _msSumAdds.Count + (MpMonBusy ? 1 : 0);
     // Row label: the cloned player's / monster's name, else the localized "Copy N" / "You" (MotionStudio.Text.cs).
     private string MpRowName(int slot) => MpDancerAt(slot)?.Label ?? MpSlotName(slot);
-    private bool MpCanRemoveCopies => (_mpCopyCount > 0 || _mpCloneJob != null || MpMonBusy) && _mpState != MpState.Loading;
+    private bool MpCanRemoveCopies => (_mpCopyCount > 0 || _msSumAdds.Count > 0 || MpMonBusy) && _mpState != MpState.Loading;
 
     private void MpStageLog(string s) => ApLine("[MpStage] " + s);   // out.txt + BepInEx log (cold paths only)
 
@@ -145,7 +148,7 @@ internal sealed partial class MotionStudio
     {
         if (!MpCanRemoveCopies) return;
         MsRestoreCancel("Clear");         // a saved line-up still being rebuilt (.SongRestore.cs)
-        MpCloneCancel("Remove copies");   // a Clone player add in flight would land a moment later otherwise
+        MsSumCancelWindow("Remove copies");   // a Clone player add in flight would land a moment later otherwise
         if (MpMonBusy) MpMonClear("Remove copies");   // so would an Add monster / mpmon add (.Monster.cs)
         for (int i = _mpCopyCount; i >= 1; i--) MpRemoveCopyAt(i);
         MsOrphanSweep("Clear");   // any model we made that the list lost track of goes too (MotionStudio.Made.cs)
@@ -161,9 +164,17 @@ internal sealed partial class MotionStudio
             if (uid == 0) { try { uid = ApModelOf(d.Model).Uid; } catch { } }
             ApClipForgetUid(uid);   // a later clip free must not stop a dead uid's layers
             MpClothForgetUid(uid);  // nor may a pending cloth re-enable reach it (.Cloth.cs)
-            if (d.Ghost != 0 ? MpGhostRecycle(d.Model, d.Ghost) : ApRecyclePhotoModel(d.Model))
+            if (d.Summon is { } s)
+            {
+                // The framework owns a summon's model: released, never recycled here. d.Summon cleared FIRST, so its
+                // Released event doesn't come back as "released elsewhere" (MotionStudio.Summon.cs).
+                d.Summon = null;
+                if (d.SummonHook != null) s.StateChanged -= d.SummonHook;
+                s.Release();
+                MpStageLog($"copy {slot}: summon released (uid {uid})");
+            }
+            else if (d.Ghost != 0 ? MpGhostRecycle(d.Model, d.Ghost) : ApRecyclePhotoModel(d.Model))
                 MpStageLog($"copy {slot}: recycled (uid {uid}){(d.Ghost != 0 ? " (ghost)" : "")}");
-            if (d.Helper != null) { MpGhostRecycle(d.Helper, MpGhostLuaKind); d.Helper = null; }   // kept classic helper
         }
         catch (Exception ex) { MpStageLog($"copy {slot}: recycle failed {ApMsg(ex)}"); }
         d.Model = null;

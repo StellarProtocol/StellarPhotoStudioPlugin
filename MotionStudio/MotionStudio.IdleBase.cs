@@ -8,7 +8,7 @@ namespace Stellar.PhotoStudio;
 // Motion Studio — Stop on a Clone player / monster, take 3 (ECS-Animation-Rukhanka.md): the two pieces .ReleaseIdle.cs
 // leans on when the landing snapshot is missing.
 //
-// 1. Landing retry. Right at MpCloneInsert / MpMonInsert the dancer's L0 src state often has NO clip yet (live:
+// 1. Landing retry. Right at MsSumInsert / MpMonInsert the dancer's L0 src state often has NO clip yet (live:
 //    "L0 src state 0 has no clip" for both clones) — the game hasn't run its idle state for the new model. So a "landed"
 //    miss arms a retry: each 250 ms engine poll re-reads L0 (quiet) until it has a clip, the dancer is laid (the first lay
 //    snapshots itself) or 2 s passed (logged once). Cost while armed: ≤ 20 dancer checks + one raw layer read each per

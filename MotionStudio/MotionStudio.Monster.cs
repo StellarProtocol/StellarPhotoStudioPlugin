@@ -5,8 +5,8 @@ using UnityEngine;
 namespace Stellar.PhotoStudio;
 
 // Motion Studio — `mpmon` DIAGNOSTIC probe (no UI): a LOCAL copy of a monster model, and, when its rig has a humanoid
-// body chain, a stage dancer. Target / rig reads = MotionStudio.MonsterRig.cs. Mirrors the Clone player job
-// (MotionStudio.Clone.cs): make the model → place it where you stand, facing your way → wait (4 Hz probe poll,
+// body chain, a stage dancer. Target / rig reads = MotionStudio.MonsterRig.cs. Mirrors the old Clone player job
+// (MotionStudio.Clone.cs, PS 4cc57ed): make the model → place it where you stand, facing your way → wait (4 Hz probe poll,
 // 15 s timeout) for an ECSUid + a mesh → report → insert as a normal copy row, recycled like every copy (✕ / Remove copies
 // / logout / dispose). Nothing here is sent to the server: ZModelManager models are client-side, like photo-mode pets.
 //
@@ -20,7 +20,7 @@ namespace Stellar.PhotoStudio;
 // Route A = ZModelManager.GenerateModel(modelId, inCutscene false, creator ECS = 2, preCreate null, lod 1, manual false)
 // (dump.cs 264409). No managed delegate crosses into IL2CPP (every Action<ZModel> is null), no Lua callback.
 //
-// Visibility: the same pass as cloned players (.CloneShow.cs, MpVisApply — layer 10 + render masks; the ECS/clone paths put
+// Visibility: our own re-assert pass (.ModelShow.cs, MpVisApply — layer 10 + render masks; the ECS/clone paths put
 // new models on layer 30 'Invisible', ECS-Animation-Rukhanka.md), no weapon hide, re-asserted every MpGhostShowEvery while
 // the probe model stands; once inserted it is a Ghost dancer, so the stage's own re-assert keeps it.
 //
@@ -140,7 +140,7 @@ internal sealed partial class MotionStudio
         if (MpNow >= j.NextShow && j.Probe.Uid != 0 && MpVisReady())
         {
             j.NextShow = MpNow + MpGhostShowEvery;
-            MpVisApply(j.Model, j.Probe.Uid, hideWeapon: false);
+            MpVisApply(j.Model, j.Probe.Uid);
         }
         switch (j.Step)
         {
@@ -161,7 +161,7 @@ internal sealed partial class MotionStudio
                     }
                     return;
                 }
-                if (MpVisReady()) MpVisApply(j.Model, j.Probe.Uid, hideWeapon: false);   // visible from now on
+                if (MpVisReady()) MpVisApply(j.Model, j.Probe.Uid);   // visible from now on
                 j.NextShow = MpNow + MpGhostShowEvery;
                 MpMonReady(j);
                 return;
@@ -236,7 +236,7 @@ internal sealed partial class MotionStudio
 
     private void MpMonInsert(MpMonJob j)
     {
-        // The job's own reserved slot is part of MpStageUsed, so test the copies alone (as MpCloneInsert does).
+        // The job's own reserved slot is part of MpStageUsed, so test the copies alone (as MsSumInsert does).
         if (_mpCopyCount >= MpMaxCopies) { MpMonGiveUp(j, $"the stage is full ({MpMaxCopies})"); return; }
         var you = MpYou;
         int n = _mpCopyCount + 1;
@@ -251,7 +251,7 @@ internal sealed partial class MotionStudio
         _mpCopyCount = n;
         _mpMon = null;   // the stage owns it now (✕ / Remove copies / logout recycle it as a ghost)
         MpStageAppended();
-        if (MpVisReady()) MpVisApply(j.Model, d.Uid, hideWeapon: false);
+        if (MpVisReady()) MpVisApply(j.Model, d.Uid);
         MpIdleSnap(d, "landed");   // its game idle clip, before anything of ours is laid (Stop replays it, .ReleaseIdle.cs)
         _mpGhostShowNext = MpNow + MpGhostShowEvery;
         MpPartRecalc();

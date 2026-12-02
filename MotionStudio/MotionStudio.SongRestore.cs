@@ -13,10 +13,12 @@ namespace Stellar.PhotoStudio;
 // Songs/SongRestore.cs):
 //   - the stage already IS that line-up (same kinds + charIds / model ids, same order) → nothing is removed or re-fetched;
 //     files + places are applied to the dancers on stage;
-//   - otherwise every copy goes (Clear), then the saved list is re-made IN ORDER, one add at a time (the jobs allow only
-//     one clone / monster add in flight): a copy = Add copy here (instant), a player = the Clone player job fetched by
-//     charId (.Clone.cs MpcStart), a monster = the Add monster job (.Monster.cs). Each dancer gets its saved dance + layers
-//     and its place the moment it lands; a photo copy that is still loading gets its place written again once ready.
+//   - otherwise every copy goes (Clear), then the saved list is re-made IN ORDER, one add at a time: a copy = Add copy
+//     here (instant), a player = a framework summon by charId (.Summon.cs), a monster = the Add monster job (.Monster.cs).
+//     Each dancer gets its saved dance + layers and its place the moment it lands; a photo copy that is still loading gets
+//     its place written again once ready. The players' summons are STARTED EARLY (MsPreFill, MsPreWindow loading at
+//     once, saved order) right at their saved place, so when the queue reaches a player it is usually Ready and lands at
+//     once (the queue claims it; stage order = saved order). A started summon that fails before its turn fails its step.
 //   - place: anchor = YOUR spot + facing when Use this song was clicked (captured once, so walking during the rebuild
 //     doesn't bend the formation), the saved offsets on top = Place mode's anchor ⊕ offsets (the card's move icon shows
 //     it as moved; Reset puts it on your spot).
@@ -26,12 +28,13 @@ namespace Stellar.PhotoStudio;
 //     the rest of the list continues. Old setups (no source anywhere) keep the old path: copies of you.
 // Cancelled (pending queue dropped + the restore's own add in flight recycled) by: Use this song again, another song
 // picked, Clear, Stop / Cancel, logout, dispose. The queue moves on the add jobs' own answers (MsRestoreDone, called from
-// MpcAdded / MpcFailed / MpmAdded / MpmFailed / MpmCantDance) and the add chain's poll (30 Hz from the frame hook while the
-// rebuild runs, MotionStudio.FastPoll.cs). Players' looks are PREFETCHED up front, a few at a time (.SongPrefetch.cs).
+// MsSumInsert / MsSumFail / MpmAdded / MpmFailed / MpmCantDance) and the add chain's poll (30 Hz from the frame hook while
+// the rebuild runs, MotionStudio.FastPoll.cs).
 internal sealed partial class MotionStudio
 {
     private const float MsRestWaitSec = 60f;    // a step that can't start yet (stage loading, another add, loading screen)
     private const float MsRestReadySec = 30f;   // photo copies still loading: their place is re-written when ready
+    private const int MsPreWindow = 4;          // saved players' summons LOADING at once (started early, saved order)
 
     private sealed class MsRestore
     {
@@ -41,7 +44,7 @@ internal sealed partial class MotionStudio
         public List<RestoreStep> Steps = null!;
         public int Next;                            // next step to start
         public RestoreStep? Cur;                    // player / monster add in flight
-        public object? CurKey;                      // its MpMatch / MpmBody (the job answers by reference)
+        public object? CurKey;                      // its MsSumAdd / MpmBody (the job answers by reference)
         public int CurSlot = MsRestPending;         // the answer: slot it landed in, −1 = failed
         public float WaitUntil;
         public bool HaveAnchor, Done;
@@ -51,8 +54,8 @@ internal sealed partial class MotionStudio
         public int Landed, Short;
         public readonly List<string> Failed = new();
         public readonly List<MpDancer> PlaceOnReady = new();
-        public readonly List<MsPre> Pre = new();   // prefetched player looks not yet handed to an add (.SongPrefetch.cs)
-        public int PreNext;                         // next step to consider for a prefetch
+        public int PreNext;                         // next step to consider for an early summon (MsPreFill)
+        public readonly HashSet<RestoreStep> PreFailed = new();   // early summons that failed before their turn
         public float StartedAt;                     // the "done … in T ms" line
     }
 
@@ -73,7 +76,7 @@ internal sealed partial class MotionStudio
         }
         var stage = new List<StageSource>(_mpCopyCount);
         for (int i = 1; i <= _mpCopyCount; i++) if (_mpDancers[i] is { } d) stage.Add(MsStageSource(d));
-        bool keep = _mpCloneJob == null && !MpMonBusy && SongRestore.StageMatches(stage, steps);
+        bool keep = _msSumAdds.Count == 0 && !MpMonBusy && SongRestore.StageMatches(stage, steps);
         if (plan.Dancers.Count > 0) MsApplyPlanned(0, plan.Dancers[0], src);   // You
         res.Positions = plan.Dancers.Count;
         for (int k = 0; k < plan.Dancers.Count; k++)
@@ -92,12 +95,13 @@ internal sealed partial class MotionStudio
             MsInfo($"[MpStage] song setup: the stage already is the saved line-up ({steps.Count} beside you) — files + places applied");
             return;
         }
-        if (_mpCopyCount > 0 || _mpCloneJob != null || MpMonBusy) MpRemoveAllCopies();
+        if (_mpCopyCount > 0 || _msSumAdds.Count > 0 || MpMonBusy) MpRemoveAllCopies();
+        MsSumCancelAll("song setup");   // a window add the Clear left (only window adds are cancelled there) goes too
         MsOrphanSweep("song setup");   // nothing we made may stay behind the rebuilt line-up (MotionStudio.Made.cs)
         res.CopiesAdded = steps.Count;   // queued (the log line)
         _msRestore = r;
         MsInfo($"[MpStage] song setup: rebuilding {steps.Count} dancer(s) beside you" + (r.HaveAnchor ? "" : " (your position isn't readable: no placement)"));
-        MsPreFill(r);      // the saved players' looks fetched up front, MsPreWindow at a time (.SongPrefetch.cs)
+        MsPreFill(r);      // the saved players' summons started up front, MsPreWindow loading at a time
         MsRestorePump();
         MsFastSync();      // the rebuild's waits checked at 30 Hz from the frame hook (.FastPoll.cs)
     }
@@ -156,8 +160,10 @@ internal sealed partial class MotionStudio
         if (never) return false;
         if (st.Kind == RestoreKind.Copy) return MpCanAddCopy;   // waits while the group loads / an add holds the last slot
         if (st.Kind == RestoreKind.Monster && MpmTagOf(st.ModelId) == MpmTag.Cant) { never = true; return false; }
-        return _mpCloneJob == null && !MpMonBusy && _mpFetchOwner == MpFetchOwner.None && MpStageUsed < MpMaxCopies &&
-               _mpState != MpState.Loading && MpInWorld();
+        if (_mpState == MpState.Loading || !MpInWorld()) return false;
+        // A player started early already holds its slot (MpStageUsed counts it): not counted twice.
+        if (st.Kind == RestoreKind.Player) return MpStageUsed - (MsSumFor(st) != null ? 1 : 0) < MpMaxCopies;
+        return !MpMonBusy && MpStageUsed < MpMaxCopies;
     }
 
     private void MsRestoreBegin(MsRestore r, RestoreStep st)
@@ -174,11 +180,20 @@ internal sealed partial class MotionStudio
             }
             case RestoreKind.Player:
             {
-                var m = new MpMatch { Name = st.Name, CharId = st.CharId, ShowId = st.CharId };
-                r.Cur = st; r.CurKey = m; r.CurSlot = MsRestPending;
-                var pre = MsPreClaim(r, st);   // its look prefetched (.SongPrefetch.cs) → the job skips the fetch
-                bool started = pre != null ? MpcStartPre(m, pre) : MpcStart(m, st.CharId);   // charId = digits (SongRestore)
-                if (!started && r.CurSlot == MsRestPending) r.CurSlot = -1;
+                r.Cur = st; r.CurKey = null; r.CurSlot = MsRestPending;
+                if (r.PreFailed.Remove(st)) { r.CurSlot = -1; return; }   // its early summon failed (logged then)
+                var a = MsSumFor(st);   // started early (MsPreFill) — else now
+                if (a == null)
+                {
+                    MsRestoreSpot(r, st, out var at, out var yaw);
+                    a = MsSumStart(st.Name, SongRestore.CharIdOf(st.CharId), at, yaw);
+                    if (a == null) { r.CurSlot = -1; return; }
+                    a.Step = st;
+                }
+                a.Claimed = true;
+                a.ClaimedAt = MpNow;
+                r.CurKey = a;
+                MsSumState(a);   // already Ready → lands now (MsRestoreDone records the slot); failed → −1
                 return;
             }
             default:
@@ -195,12 +210,12 @@ internal sealed partial class MotionStudio
 
     private bool MsRestoreJobAlive(MsRestore r) => r.CurKey switch
     {
-        MpMatch m => _mpCloneJob != null && ReferenceEquals(_mpCloneJob.Match, m),
+        MsSumAdd a => _msSumAdds.Contains(a),
         MpmBody b => _mpMon != null && ReferenceEquals(_mpMon.Body, b),
         _ => false,
     };
 
-    // The add jobs' answers (MpcAdded / MpcFailed / MpmAdded / MpmFailed / MpmCantDance): slot it landed in, −1 = failed.
+    // The add jobs' answers (MsSumInsert / MsSumFail / MpmAdded / MpmFailed / MpmCantDance): slot it landed in, −1 = failed.
     // Not ours (a window add, a probe) → ignored.
     private void MsRestoreDone(object key, int slot)
     {
@@ -226,7 +241,7 @@ internal sealed partial class MotionStudio
     private void MsRestoreFail(MsRestore r, RestoreStep st, string why)
     {
         MpStageLog($"song setup: {st.Kind} '{st.Name}' (saved position {st.Pos}) NOT loaded: {why}");
-        MsPreDropStep(r, st, "not loaded");   // a prefetch for a step that never started (.SongPrefetch.cs)
+        MsSumDropStep(r, st, "not loaded");   // an early summon for a step that never started
         if (st.Kind == RestoreKind.Copy) { r.Short++; return; }   // Add copy here posted its own reason
         r.Failed.Add(st.Name);
         MsRestoreShowFailures(r);
@@ -240,7 +255,7 @@ internal sealed partial class MotionStudio
     private void MsRestoreFinish(MsRestore r)
     {
         r.Done = true;
-        MsPreDropAll(r, "line-up done");   // normally empty: every prefetch was claimed or dropped with its step
+        MsSumDropRestore("line-up done");   // normally none: every early summon was claimed or dropped with its step
         MpStageLog($"song setup: done — {r.Landed} of {r.Steps.Count} in" +
                    (r.Failed.Count > 0 ? $", couldn't load {string.Join(", ", r.Failed)}" : "") + (r.Short > 0 ? $", {r.Short} cop(ies) short" : "") +
                    $" — total {MsMs(MpNow - r.StartedAt)} ms");
@@ -254,6 +269,7 @@ internal sealed partial class MotionStudio
     {
         var r = _msRestore;
         if (r == null) return;
+        if (!r.Done) MsPreFill(r);   // more early summons as loading ones land (cheap: a walk over ≤ 20 adds)
         MsRestorePump();
         if (r.PlaceOnReady.Count > 0)
         {
@@ -276,15 +292,64 @@ internal sealed partial class MotionStudio
         var r = _msRestore;
         if (r == null) return;
         _msRestore = null;
-        if (r.Cur != null && MsRestoreJobAlive(r))
-        {
-            if (r.CurKey is MpMatch) MpCloneCancel(why);
-            else MpMonClear(why);
-        }
-        MsPreDropAll(r, "cancelled: " + why);   // held looks recycled, in-flight ones drained (.SongPrefetch.cs)
+        if (r.Cur != null && r.CurKey is MpmBody && MsRestoreJobAlive(r)) MpMonClear(why);
+        MsSumDropRestore("cancelled: " + why);   // its summons, claimed or started early, are released
         if (!r.Done) MpStageLog($"song setup: cancelled ({why}) — {r.Landed} of {r.Steps.Count} in");
         MsOrphanSweep("song setup cancelled: " + why);   // an add answering after the cancel can't leave a model behind
         MpStatusDirty();
+    }
+
+    // ── players started early (the framework summons them in parallel; the queue claims each in saved order) ─────────
+    // Start summons for the next saved players until MsPreWindow of this line-up's are LOADING (ready ones waiting for
+    // their turn don't count). Each stands on its saved place from the start.
+    private void MsPreFill(MsRestore r)
+    {
+        if (r.Done || _msRestore != r) return;
+        if (r.PreNext < r.Next) r.PreNext = r.Next;   // steps already started use their own path
+        int loading = 0;
+        foreach (var a in _msSumAdds) if (a.Step != null && a.H.State == Stellar.Abstractions.Domain.SummonState.Loading) loading++;
+        while (loading < MsPreWindow && r.PreNext < r.Steps.Count)
+        {
+            var st = r.Steps[r.PreNext++];
+            if (st.Kind != RestoreKind.Player || !st.Valid || MsSumFor(st) != null) continue;
+            MsRestoreSpot(r, st, out var at, out var yaw);
+            var a = MsSumStart(st.Name, SongRestore.CharIdOf(st.CharId), at, yaw);
+            if (a == null) { r.PreFailed.Add(st); continue; }   // refused (logged): that step fails when reached
+            a.Step = st;
+            loading++;
+            MsSumState(a);   // failed on the spot → PreFailed
+        }
+    }
+
+    private MsSumAdd? MsSumFor(RestoreStep st)
+    {
+        foreach (var a in _msSumAdds) if (ReferenceEquals(a.Step, st)) return a;
+        return null;
+    }
+
+    // A step that won't be added (failed / skipped): its early summon goes.
+    private void MsSumDropStep(MsRestore r, RestoreStep st, string why)
+    {
+        r.PreFailed.Remove(st);
+        if (MsSumFor(st) is { } a) MsSumCancel(a, why);
+    }
+
+    // Every line-up summon not on the stage (done / cancelled).
+    private void MsSumDropRestore(string why)
+    {
+        for (int i = _msSumAdds.Count - 1; i >= 0; i--)
+            if (i < _msSumAdds.Count && _msSumAdds[i].Step != null) MsSumCancel(_msSumAdds[i], why);
+    }
+
+    // Where a saved player is summoned: the restore's anchor ⊕ its saved offsets (no anchor = where you stand now).
+    private static void MsRestoreSpot(MsRestore r, RestoreStep st, out Stellar.Abstractions.Domain.Position3D? at, out float? yaw)
+    {
+        at = null;
+        yaw = null;
+        if (!r.HaveAnchor) return;
+        SongRestore.WorldAt(r.Anchor, r.AnchorYaw, st.Place, out var p, out double y);
+        at = new Stellar.Abstractions.Domain.Position3D((float)p.X, (float)p.Y, (float)p.Z);
+        yaw = (float)y;
     }
 
     // ── shared by both paths ──────────────────────────────────────────────────────────────────────────────────────

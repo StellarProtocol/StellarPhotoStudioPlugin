@@ -14,7 +14,7 @@ namespace Stellar.PhotoStudio;
 // Motion Studio is driven by its window only. ApLine is kept as the engine's log line (BepInEx log, no out.txt).
 //
 // Performance: one 250 ms poll that is a handful of field checks unless a clip load, a conversion, a Clone player add,
-// a monster model or a ghost visibility re-assert is in flight. While an add is in flight its chain moves to a 30 Hz
+// a monster model or a monster visibility re-assert is in flight. While an add is in flight its chain moves to a 30 Hz
 // pass on the frame hook (MotionStudio.FastPoll.cs) and this poll skips it.
 internal sealed partial class MotionStudio
 {
@@ -40,12 +40,12 @@ internal sealed partial class MotionStudio
             try { ApVmdTick(); }
             catch (Exception ex) { var j = _apVmdJob; _apVmdJob = null; ApException(ex); j?.Done?.Invoke(j, null); }
         }
-        if (_mpFindPending) MpFindPoll();                                          // search answer pending (.GhostLua.cs)
-        if (!MsFastLive) MsAddChainPoll();  // fetch / clone / monster / line-up adds — at 30 Hz from the frame hook while one runs (.FastPoll.cs)
+        if (!MsFastLive) MsAddChainPoll();  // summon / monster / line-up adds — at 30 Hz from the frame hook while one runs (.FastPoll.cs)
         MsFastSync();                                                              // fast add poll on / off (cold)
         if (_mpIdleRetryAny) MpIdleRetryTick();                                    // landing idle snapshot retry, ≤ 2 s after an add (.IdleBase.cs)
         if (_mpVerifyAny) MpStopVerifyTick();                                      // post-release L0 check, ≥ 0.3 s after a Stop / let-go (.StopVerify.cs)
-        if (_mpGhostShowOn || MpGhostOnStage()) MpGhostShowTick();                 // ghost / clone visibility re-assert, ≤ 2.5 Hz (.CloneShow.cs)
+        if (MpGhostOnStage()) MpGhostShowTick();                                   // monster visibility re-assert, ≤ 2.5 Hz (.ModelShow.cs)
+        if (_msDeadRows) MsDeadRowsTick();                                         // rows of summons released elsewhere mid-load (.Summon.cs)
         if (_mpcWindow is { IsShown: true }) MpcUiTick();                         // Clone player window status / countdown (.CloneWindow.cs)
         if (_mpmWindow is { IsShown: true }) MpmUiTick();                         // Add monster window status (.MonsterWindow.cs)
         if (_mpMouthBakes.Count > 0) MpMouthPoll();                                // blended mouth bakes + 1 Hz head check (.MouthBake.cs)

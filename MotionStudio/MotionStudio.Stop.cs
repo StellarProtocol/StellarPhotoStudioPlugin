@@ -67,5 +67,5 @@ internal sealed partial class MotionStudio
     }
 
     private static string MpDancerKind(MpDancer d) =>
-        d.IsYou ? "you" : d.Ghost == 0 ? "photo copy" : d.NoWeapon ? "clone player" : "monster / ghost";
+        d.IsYou ? "you" : d.Ghost == 0 ? "photo copy" : d.Summon != null ? "clone player (summon)" : d.IsMonster ? "monster" : "ghost";
 }
