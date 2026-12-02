@@ -12,7 +12,7 @@ namespace Stellar.PhotoStudio;
 //   • added where a model is born — ApClonePhotoModel, the clone job's CloneModel, the Lua fetch readback, MpMonStart;
 //   • dropped where it is recycled — ApRecyclePhotoModel / MpGhostRecycle (its uid is noted first, for the probe);
 //   • OWNED = a stage dancer's model / kept helper, the clone job's helper / clone, the monster job's model, a probe ghost,
-//     the Anim Probe's `clone`. Anything else is an ORPHAN;
+//     the Anim Probe's `clone`, a saved line-up's prefetched look (.SongPrefetch.cs). Anything else is an ORPHAN;
 //   • MsOrphanSweep (Stop, Clear, a saved line-up rebuilt / cancelled, logout / dispose) releases each orphan to idle,
 //     recycles it and logs one "[MpStage] orphan:" line — expected to stay silent; a line there is a bug to chase.
 // The last MsGoneKeep recycled models stay listed for `mpmouth stage` (Engine.MouthProbeStage.cs), which checks whether
@@ -86,6 +86,7 @@ internal sealed partial class MotionStudio
         if (_mpMon is { } mon && MsSame(mon.Model, m)) return "monster add / mpmon";
         foreach (var g in _mpGhosts) if (MsSame(g.Model, m)) return "probe " + g.Label;
         if (MsSame(_apClone, m)) return "anim probe clone";
+        if (MsPreOwns(m.Model)) return "line-up prefetch";   // a saved line-up's prefetched look, not yet claimed (.SongPrefetch.cs)
         return null;
     }
 

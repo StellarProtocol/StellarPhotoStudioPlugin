@@ -107,6 +107,7 @@ internal sealed partial class MotionStudio
             return;
         }
         MpmUiTick();
+        MsFastSync();   // its load wait checked at 30 Hz from now on (.FastPoll.cs)
     }
 
     // The job's answers (.Monster.cs).

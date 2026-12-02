@@ -29,15 +29,19 @@ namespace Stellar.PhotoStudio;
 //          reply, no game-server request) — MotionStudio.CloneAvatar.cs.
 // Lua functions are compiled ONCE into rawset globals (the game's _G.__newindex silently drops plain global writes —
 // Lua-Injection-from-CSharp.md §3) and each call is a one-line DoString. Find and fetch park their answers in their OWN
-// global strings ("OK …" / "CD …" / "ERR …"), so a search can run while a player's look is fetched; each is polled by the
-// 4 Hz probe poll only while pending (nothing otherwise). ONE fetch at a time (one parked-model global): the window's Add
-// and the probe's mpghost share that slot and refuse while it is taken, so they never steal each other's model. The
-// created model is parked in __stPsMsGhostModel and read back as the C# object through LuaState.get_Item (tolua hands a
+// global strings ("OK …" / "CD …" / "ERR …"), so a search can run while a player's look is fetched; each is polled only
+// while pending (nothing otherwise). The window's Add and the probe's mpghost share ONE fetch slot (__stPsMsGhostRes /
+// __stPsMsGhostModel) and refuse while it is taken, so they never steal each other's model. The fetch body is
+// __stPsMsFetchTo(arg, resGlobal, modelGlobal): a saved line-up PREFETCHES its players' looks (.SongPrefetch.cs) through
+// the same function into per-request KEYED globals (__stPsMsPreRes<n> / __stPsMsPreModel<n>, n never reused), so several
+// fetches run at once without sharing a slot — still no Lua → C# callback, each answer is polled. AsyncGetSocialData is a
+// stateless request/reply with its own cancel token per call (social_vm.lua:8), safe to have several in flight. The
+// created model is parked in the model global and read back as the C# object through LuaState.get_Item (tolua hands a
 // userdata back as its object), then the global is cleared — we own the model.
 internal sealed partial class MotionStudio
 {
     private const string MpFindResGlobal = "__stPsMsFindRes", MpFetchResGlobal = "__stPsMsGhostRes";
-    private const string MpGhostModelGlobal = "__stPsMsGhostModel", MpGhostLuaFlag = "__stPsMsGhostLua3";   // 3: find rows carry the avatar (CloneAvatar.cs)
+    private const string MpGhostModelGlobal = "__stPsMsGhostModel", MpGhostLuaFlag = "__stPsMsGhostLua4";   // 3: find rows carry the avatar (CloneAvatar.cs); 4: keyed fetch (__stPsMsFetchTo)
     private const float MpGhostWaitSec = 15f;
 
     private enum MpFetchOwner { None, Probe, Clone }
@@ -145,31 +149,34 @@ rawset(_G, '__stPsMsFind', function(q)
   end)
   if not ok then rawset(_G, '__stPsMsFindRes', 'ERR ' .. tostring(err)) end
 end)
-rawset(_G, '__stPsMsGhost', function(arg)
-  rawset(_G, '__stPsMsGhostRes', nil)
-  rawset(_G, '__stPsMsGhostModel', nil)
+rawset(_G, '__stPsMsFetchTo', function(arg, rk, mk)
+  rawset(_G, rk, nil)
+  rawset(_G, mk, nil)
   local ok, err = pcall(function()
     local cid = arg
     if type(arg) == 'string' then
       local f = rawget(_G, '__stPsMsFound')
       cid = f and f[tonumber(string.sub(arg, 2))]
-      if not cid then rawset(_G, '__stPsMsGhostRes', 'ERR no match ' .. arg .. ' in the last search') return end
+      if not cid then rawset(_G, rk, 'ERR no match ' .. arg .. ' in the last search') return end
     end
     Z.CoroUtil.create_coro_xpcall(function()
       local cs = Z.CancelSource.Rent()
       local sd = Z.VMMgr.GetVM('social').AsyncGetSocialData(0, cid, cs:CreateToken())
       cs:Recycle()
-      if not sd then rawset(_G, '__stPsMsGhostRes', 'ERR no social data for ' .. tostring(cid)) return end
+      if not sd then rawset(_G, rk, 'ERR no social data for ' .. tostring(cid)) return end
       local m = Z.ModelManager:GenModelByLuaSocialData(sd)
-      if not m then rawset(_G, '__stPsMsGhostRes', 'ERR GenModelByLuaSocialData returned nil') return end
-      rawset(_G, '__stPsMsGhostModel', m)
+      if not m then rawset(_G, rk, 'ERR GenModelByLuaSocialData returned nil') return end
+      rawset(_G, mk, m)
       local b = sd.basicData or {}
       local p = sd.professionData
-      rawset(_G, '__stPsMsGhostRes', 'OK name=' .. tostring(b.name) .. ' charId=' .. tostring(cid) .. ' showId=' ..
+      rawset(_G, rk, 'OK name=' .. tostring(b.name) .. ' charId=' .. tostring(cid) .. ' showId=' ..
         tostring(b.showId) .. ' profession=' .. tostring(p and p.professionId))
-    end, function(e) rawset(_G, '__stPsMsGhostRes', 'ERR ' .. tostring(e)) end)()
+    end, function(e) rawset(_G, rk, 'ERR ' .. tostring(e)) end)()
   end)
-  if not ok then rawset(_G, '__stPsMsGhostRes', 'ERR ' .. tostring(err)) end
+  if not ok then rawset(_G, rk, 'ERR ' .. tostring(err)) end
+end)
+rawset(_G, '__stPsMsGhost', function(arg)
+  rawget(_G, '__stPsMsFetchTo')(arg, '__stPsMsGhostRes', '__stPsMsGhostModel')
 end)
 rawset(_G, '__stPsMsAvGet', function(i)
   local sds, f = rawget(_G, '__stPsMsFoundSd'), rawget(_G, '__stPsMsFound')
@@ -183,7 +190,7 @@ rawset(_G, '__stPsMsAvGet', function(i)
     end)
   end, function(e) if rawget(_G, '__stPsMsFoundSd') == sds then rawset(_G, key, '0') end end)()
 end)
-rawset(_G, '__stPsMsGhostLua3', true)
+rawset(_G, '__stPsMsGhostLua4', true)
 ";
 
     // Compile the functions once (again after a Lua reset drops them).
@@ -220,13 +227,17 @@ rawset(_G, '__stPsMsGhostLua3', true)
         return true;
     }
 
-    // ── poll (Anim Probe 4 Hz poll, only while a request is pending) ──────────────────────────────────────────────
-    private void MpLuaPoll()
+    // Keyed fetch (a saved line-up's prefetch, .SongPrefetch.cs): charId = plain digits (SongRestore checks it), the two
+    // global names are ours. Doesn't touch the shared slot above.
+    private bool MpFetchToStart(string charId, string resGlobal, string modelGlobal)
     {
-        if (_mpFindPending) MpFindPoll();
-        if (_mpFetchOwner != MpFetchOwner.None) MpFetchPoll();
+        if (!MpGhostLuaReady()) return false;
+        _services.Lua.DoString("__stPsMsFetchTo(" + charId + ",'" + resGlobal + "','" + modelGlobal + "')");
+        return true;
     }
 
+    // ── poll (only while a request is pending): find on the 4 Hz engine poll, the fetch on the add chain's poll ──
+    // (MotionStudio.FastPoll.cs — 30 Hz from the frame hook while an add is in flight, else the 4 Hz poll).
     private void MpFindPoll()
     {
         bool probe = _mpFindFromProbe;
@@ -291,7 +302,7 @@ rawset(_G, '__stPsMsGhostLua3', true)
         string err = res ?? $"no answer after {MpGhostWaitSec:0} s";
         if (ok)
         {
-            model = MpTakeLuaModel(out var why);
+            model = MpTakeLuaModel(MpGhostModelGlobal, out var why);
             if (model == null) { ok = false; err = why; }
         }
         if (owner == MpFetchOwner.Probe)
@@ -315,15 +326,15 @@ rawset(_G, '__stPsMsGhostLua3', true)
         return true;
     }
 
-    // __stPsMsGhostModel → the ZModel (cleared in Lua: we own it now).
-    private object? MpTakeLuaModel(out string why)
+    // The parked model global (__stPsMsGhostModel or a prefetch's keyed one) → the ZModel (cleared in Lua: we own it now).
+    private object? MpTakeLuaModel(string global, out string why)
     {
         why = "";
         object? obj;
-        try { obj = MpLuaGlobalObject(MpGhostModelGlobal); }
+        try { obj = MpLuaGlobalObject(global); }
         catch (Exception ex) { why = "model read failed " + ApMsg(ex); return null; }
-        try { _services.Lua.DoString("rawset(_G,'" + MpGhostModelGlobal + "',nil)"); } catch { }
-        if (obj == null) { why = "__stPsMsGhostModel read back nil (LuaState.get_Item)"; return null; }
+        try { _services.Lua.DoString("rawset(_G,'" + global + "',nil)"); } catch { }
+        if (obj == null) { why = global + " read back nil (LuaState.get_Item)"; return null; }
         var model = ApCastIfRuntime(obj, "Panda.ZGame.ZModel");
         if (model == null) why = $"the parked value is a {ApRtType(obj)}, not a ZModel";
         MsMadeAdd(model, MpGhostLuaKind, "social-data model");   // model registry (MotionStudio.Made.cs)

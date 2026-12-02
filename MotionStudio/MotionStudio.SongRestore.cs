@@ -25,8 +25,9 @@ namespace Stellar.PhotoStudio;
 //     failure handling runs (models recycled, no row), the header shows "Couldn't load <names>" (ms.err.couldntLoad) and
 //     the rest of the list continues. Old setups (no source anywhere) keep the old path: copies of you.
 // Cancelled (pending queue dropped + the restore's own add in flight recycled) by: Use this song again, another song
-// picked, Clear, Stop / Cancel, logout, dispose. Nothing runs per frame: the queue moves on the add jobs' own answers
-// (MsRestoreDone, called from MpcAdded / MpcFailed / MpmAdded / MpmFailed / MpmCantDance) and the 4 Hz engine poll.
+// picked, Clear, Stop / Cancel, logout, dispose. The queue moves on the add jobs' own answers (MsRestoreDone, called from
+// MpcAdded / MpcFailed / MpmAdded / MpmFailed / MpmCantDance) and the add chain's poll (30 Hz from the frame hook while the
+// rebuild runs, MotionStudio.FastPoll.cs). Players' looks are PREFETCHED up front, a few at a time (.SongPrefetch.cs).
 internal sealed partial class MotionStudio
 {
     private const float MsRestWaitSec = 60f;    // a step that can't start yet (stage loading, another add, loading screen)
@@ -50,6 +51,9 @@ internal sealed partial class MotionStudio
         public int Landed, Short;
         public readonly List<string> Failed = new();
         public readonly List<MpDancer> PlaceOnReady = new();
+        public readonly List<MsPre> Pre = new();   // prefetched player looks not yet handed to an add (.SongPrefetch.cs)
+        public int PreNext;                         // next step to consider for a prefetch
+        public float StartedAt;                     // the "done … in T ms" line
     }
 
     private const int MsRestPending = int.MinValue;
@@ -60,7 +64,7 @@ internal sealed partial class MotionStudio
     private void MsRestoreStart(MsSong s, List<MpFile> src, SongPlan plan, MsUseResult res)
     {
         var steps = SongRestore.Steps(s.Doc.Setup!, plan.Dancers.Count);
-        var r = new MsRestore { Song = s, Src = src, Plan = plan, Steps = steps, WaitUntil = MpNow + MsRestWaitSec };
+        var r = new MsRestore { Song = s, Src = src, Plan = plan, Steps = steps, WaitUntil = MpNow + MsRestWaitSec, StartedAt = MpNow };
         if (MpPlayerSpot(out var pos, out var rot, out _))
         {
             r.HaveAnchor = true;
@@ -93,7 +97,9 @@ internal sealed partial class MotionStudio
         res.CopiesAdded = steps.Count;   // queued (the log line)
         _msRestore = r;
         MsInfo($"[MpStage] song setup: rebuilding {steps.Count} dancer(s) beside you" + (r.HaveAnchor ? "" : " (your position isn't readable: no placement)"));
+        MsPreFill(r);      // the saved players' looks fetched up front, MsPreWindow at a time (.SongPrefetch.cs)
         MsRestorePump();
+        MsFastSync();      // the rebuild's waits checked at 30 Hz from the frame hook (.FastPoll.cs)
     }
 
     // ── the queue ─────────────────────────────────────────────────────────────────────────────────────────────────
@@ -170,7 +176,9 @@ internal sealed partial class MotionStudio
             {
                 var m = new MpMatch { Name = st.Name, CharId = st.CharId, ShowId = st.CharId };
                 r.Cur = st; r.CurKey = m; r.CurSlot = MsRestPending;
-                if (!MpcStart(m, st.CharId) && r.CurSlot == MsRestPending) r.CurSlot = -1;   // charId = digits (SongRestore)
+                var pre = MsPreClaim(r, st);   // its look prefetched (.SongPrefetch.cs) → the job skips the fetch
+                bool started = pre != null ? MpcStartPre(m, pre) : MpcStart(m, st.CharId);   // charId = digits (SongRestore)
+                if (!started && r.CurSlot == MsRestPending) r.CurSlot = -1;
                 return;
             }
             default:
@@ -218,6 +226,7 @@ internal sealed partial class MotionStudio
     private void MsRestoreFail(MsRestore r, RestoreStep st, string why)
     {
         MpStageLog($"song setup: {st.Kind} '{st.Name}' (saved position {st.Pos}) NOT loaded: {why}");
+        MsPreDropStep(r, st, "not loaded");   // a prefetch for a step that never started (.SongPrefetch.cs)
         if (st.Kind == RestoreKind.Copy) { r.Short++; return; }   // Add copy here posted its own reason
         r.Failed.Add(st.Name);
         MsRestoreShowFailures(r);
@@ -231,8 +240,10 @@ internal sealed partial class MotionStudio
     private void MsRestoreFinish(MsRestore r)
     {
         r.Done = true;
+        MsPreDropAll(r, "line-up done");   // normally empty: every prefetch was claimed or dropped with its step
         MpStageLog($"song setup: done — {r.Landed} of {r.Steps.Count} in" +
-                   (r.Failed.Count > 0 ? $", couldn't load {string.Join(", ", r.Failed)}" : "") + (r.Short > 0 ? $", {r.Short} cop(ies) short" : ""));
+                   (r.Failed.Count > 0 ? $", couldn't load {string.Join(", ", r.Failed)}" : "") + (r.Short > 0 ? $", {r.Short} cop(ies) short" : "") +
+                   $" — total {MsMs(MpNow - r.StartedAt)} ms");
         if (r.PlaceOnReady.Count == 0 && _msRestore == r) _msRestore = null;
         MpPartRecalc();
         MpStatusDirty();
@@ -270,6 +281,7 @@ internal sealed partial class MotionStudio
             if (r.CurKey is MpMatch) MpCloneCancel(why);
             else MpMonClear(why);
         }
+        MsPreDropAll(r, "cancelled: " + why);   // held looks recycled, in-flight ones drained (.SongPrefetch.cs)
         if (!r.Done) MpStageLog($"song setup: cancelled ({why}) — {r.Landed} of {r.Steps.Count} in");
         MsOrphanSweep("song setup cancelled: " + why);   // an add answering after the cancel can't leave a model behind
         MpStatusDirty();

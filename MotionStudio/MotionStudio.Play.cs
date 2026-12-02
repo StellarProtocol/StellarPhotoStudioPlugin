@@ -400,6 +400,7 @@ internal sealed partial class MotionStudio
         }
         _mpCopyCount = 0;
         try { MsMadeReset(); } catch { }   // orphans recycled, registry emptied (MotionStudio.Made.cs)
+        MsPreReset();                      // dropped line-up fetches can't answer any more (.SongPrefetch.cs)
         _mpState = MpState.Idle;
         MpVisReset();   // the next login reads your layer / ECS mask again
         foreach (var e in _mpCache) { try { MpFree(e); } catch { } }

@@ -14,7 +14,8 @@ namespace Stellar.PhotoStudio;
 // Motion Studio is driven by its window only. ApLine is kept as the engine's log line (BepInEx log, no out.txt).
 //
 // Performance: one 250 ms poll that is a handful of field checks unless a clip load, a conversion, a Clone player add,
-// a monster model or a ghost visibility re-assert is in flight.
+// a monster model or a ghost visibility re-assert is in flight. While an add is in flight its chain moves to a 30 Hz
+// pass on the frame hook (MotionStudio.FastPoll.cs) and this poll skips it.
 internal sealed partial class MotionStudio
 {
     private IDisposable? _apPoll;
@@ -40,10 +41,9 @@ internal sealed partial class MotionStudio
             try { ApVmdTick(); }
             catch (Exception ex) { var j = _apVmdJob; _apVmdJob = null; ApException(ex); j?.Done?.Invoke(j, null); }
         }
-        if (_mpFindPending || _mpFetchOwner != MpFetchOwner.None) MpLuaPoll();   // search / look fetch answer pending (.GhostLua.cs)
-        if (_mpCloneJob != null) MpCloneJobTick();                                 // Clone player add in flight (.Clone.cs)
-        if (_mpMon != null) MpMonTick();                                           // monster model being added (.Monster.cs)
-        if (_msRestore != null) MsRestoreTick();                                    // saved song line-up being rebuilt (.SongRestore.cs)
+        if (_mpFindPending) MpFindPoll();                                          // search answer pending (.GhostLua.cs)
+        if (!MsFastLive) MsAddChainPoll();  // fetch / clone / monster / line-up adds — at 30 Hz from the frame hook while one runs (.FastPoll.cs)
+        MsFastSync();                                                              // fast add poll on / off (cold)
         if (_mpGhostShowOn || MpGhostOnStage()) MpGhostShowTick();                 // ghost / clone visibility re-assert, ≤ 2.5 Hz (.CloneShow.cs)
         if (_mpcWindow is { IsShown: true }) MpcUiTick();                         // Clone player window status / countdown (.CloneWindow.cs)
         if (_mpmWindow is { IsShown: true }) MpmUiTick();                         // Add monster window status (.MonsterWindow.cs)
