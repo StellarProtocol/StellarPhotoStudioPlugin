@@ -12,8 +12,13 @@ namespace Stellar.PhotoStudio;
 // server and nothing else: no chat, no friend request, nothing sent to the target.
 //   find   Z.VMMgr.GetVM('friends_main').SearchFriend(searchContent, token) (friends_main_vm.lua:177, the friend window's
 //          search) → SearchFriendReply.data = PersonalData{charId, info, socialData}. Names can be DUPLICATE → every match
-//          is kept (#i, name, charId, showId = the UID on name cards, profession id + class name, level). The text goes
-//          through unchanged (a UID works too). Class name = Z.TableMgr.GetTable('ProfessionSystemTableMgr').GetRow(id,
+//          is kept (#i, name, charId, showId = the UID on name cards, profession id + class name, level). ⚠️ SearchFriend
+//          is NAME-only server-side (its request has one field, search_content) — a UID finds nothing. So all-digit text
+//          (≤ 15 digits) first tries Z.VMMgr.GetVM('social').AsyncGetSocialData(0, uid, token, true) (social_vm.lua:8;
+//          isSilent = no error tip; the same by-id lookup as MultiTool's InviteNameResolver) and is accepted only when the
+//          reply's basicData.showId == the text → ONE row in the same format. Otherwise (no such player, or digits that are
+//          a name) it falls back to the name search. The UID path neither checks nor sets the search CD (reports CD 0).
+//          Class name = Z.TableMgr.GetTable('ProfessionSystemTableMgr').GetRow(id,
 //          true).Name (condition_helper.lua:454; `true` = no error log for a missing row) — the game's own localized name;
 //          C# falls back to "Class <id>". The game's search CD (Z.Global.Chat_RECFriendsListRefreshCD,
 //          friends_add_popup_view.lua:105-107) is honoured AND set: friend_main_data's LastSearchTime plus our own copy,
@@ -41,7 +46,7 @@ namespace Stellar.PhotoStudio;
 internal sealed partial class MotionStudio
 {
     private const string MpFindResGlobal = "__stPsMsFindRes", MpFetchResGlobal = "__stPsMsGhostRes";
-    private const string MpGhostModelGlobal = "__stPsMsGhostModel", MpGhostLuaFlag = "__stPsMsGhostLua4";   // 3: find rows carry the avatar (CloneAvatar.cs); 4: keyed fetch (__stPsMsFetchTo)
+    private const string MpGhostModelGlobal = "__stPsMsGhostModel", MpGhostLuaFlag = "__stPsMsGhostLua5";   // 3: find rows carry the avatar (CloneAvatar.cs); 4: keyed fetch (__stPsMsFetchTo); 5: UID find
     private const float MpGhostWaitSec = 15f;
 
     private enum MpFetchOwner { None, Probe, Clone }
@@ -70,81 +75,98 @@ internal sealed partial class MotionStudio
     // Single-quoted Lua only (verbatim C# string; '\t' / '\n' are Lua escapes). Every global through rawset. No statement
     // starts with '('.
     private const string MpGhostLuaChunk = @"
-rawset(_G, '__stPsMsFind', function(q)
+local function stPsMsRows(list, cd)
+  local tbl = nil
+  pcall(function() tbl = Z.TableMgr.GetTable('ProfessionSystemTableMgr') end)
+  local out, found, sds = {}, {}, {}
+  local snap, svm, swv = Z.VMMgr.GetVM('snapshot'), Z.VMMgr.GetVM('social'), Z.VMMgr.GetVM('switch')
+  for _, v in ipairs(list) do
+    if v.charId ~= 0 then
+      found[#found + 1] = v.charId
+      local sd = v.socialData or {}
+      sds[#found] = v.socialData
+      local av, url, ver, mid, img, dtex, cust = -1, '', '', 0, '', 0, 0
+      pcall(function()
+        mid = svm.GetModelId(sd) or 0
+        local on = swv.CheckFuncSwitch(E.FunctionID.DisplayCustomHeadPhoto)
+        local ai = sd.avatarInfo
+        if ai then
+          av = ai.avatarId or -1
+          local pr = ai.profile
+          if pr then
+            url = tostring(pr.url or '')
+            ver = tostring(pr.verify and pr.verify.version or '')
+          end
+        end
+        if ai and av ~= 0 and av ~= 1 then
+          img = snap.GetConfigHeadProtrait(av) or ''
+        else
+          local p = snap.GetInternalHeadPortrait(v.charId, mid)
+          if on and type(p) == 'number' then dtex = p
+          elseif type(p) == 'string' then img = p
+          else img = snap.GetModelHeadPortrait(mid) or '' end
+          if img == '' and dtex == 0 then img = snap.GetModelHeadPortrait(mid) or '' end
+          if ai and on and url ~= '' then cust = 1 end
+        end
+      end)
+      local b = sd.basicData or {}
+      local p = sd.professionData
+      local pid = p and p.professionId
+      local pname = ''
+      if tbl and pid then
+        local okr, row = pcall(tbl.GetRow, pid, true)
+        if okr and row and row.Name then pname = tostring(row.Name) end
+      end
+      local name = string.gsub(tostring(b.name), '[\t\n]', ' ')
+      out[#out + 1] = table.concat({ tostring(#found), name, tostring(v.charId), tostring(b.showId), tostring(pid),
+        (string.gsub(pname, '[\t\n]', ' ')), tostring(b.level), tostring(av), (string.gsub(url, '[\t\n]', '')),
+        (string.gsub(ver, '[\t\n]', '')), tostring(mid), (string.gsub(tostring(img), '[\t\n]', '')), tostring(dtex),
+        tostring(cust) }, '\t')
+    end
+  end
+  rawset(_G, '__stPsMsFound', found)
+  rawset(_G, '__stPsMsFoundSd', sds)
+  rawset(_G, '__stPsMsFindRes', 'OK ' .. #found .. ' ' .. string.format('%.1f', cd) ..
+    (#out > 0 and ('\n' .. table.concat(out, '\n')) or ''))
+end
+local function stPsMsByName(q)
+  local now = Time.time
+  local data = Z.DataMgr.Get('friend_main_data')
+  local nextAt = rawget(_G, '__stPsMsFindNext') or 0
+  if data and data.GetLastSearchTime then
+    local g = data:GetLastSearchTime()
+    if g and g > nextAt then nextAt = g end
+  end
+  if nextAt > now then
+    rawset(_G, '__stPsMsFindRes', string.format('CD %.1f', nextAt - now))
+    return
+  end
+  local cd = Z.Global.Chat_RECFriendsListRefreshCD or 10
+  rawset(_G, '__stPsMsFindNext', now + cd)
+  if data and data.SetLastSearchTime then data:SetLastSearchTime(now + cd) end
+  Z.CoroUtil.create_coro_xpcall(function()
+    local cs = Z.CancelSource.Rent()
+    local ret = Z.VMMgr.GetVM('friends_main').SearchFriend(q, cs:CreateToken())
+    cs:Recycle()
+    if not ret then rawset(_G, '__stPsMsFindRes', 'ERR no reply') return end
+    if ret.errCode ~= 0 then rawset(_G, '__stPsMsFindRes', 'ERR errCode=' .. tostring(ret.errCode)) return end
+    stPsMsRows(ret.data or {}, cd)
+  end, function(e) rawset(_G, '__stPsMsFindRes', 'ERR ' .. tostring(e)) end)()
+end
+rawset(_G, '__stPsMsFind', function(q, uid)
   rawset(_G, '__stPsMsFindRes', nil)
   local ok, err = pcall(function()
-    local now = Time.time
-    local data = Z.DataMgr.Get('friend_main_data')
-    local nextAt = rawget(_G, '__stPsMsFindNext') or 0
-    if data and data.GetLastSearchTime then
-      local g = data:GetLastSearchTime()
-      if g and g > nextAt then nextAt = g end
-    end
-    if nextAt > now then
-      rawset(_G, '__stPsMsFindRes', string.format('CD %.1f', nextAt - now))
-      return
-    end
-    local cd = Z.Global.Chat_RECFriendsListRefreshCD or 10
-    rawset(_G, '__stPsMsFindNext', now + cd)
-    if data and data.SetLastSearchTime then data:SetLastSearchTime(now + cd) end
+    if not uid then stPsMsByName(q) return end
     Z.CoroUtil.create_coro_xpcall(function()
       local cs = Z.CancelSource.Rent()
-      local ret = Z.VMMgr.GetVM('friends_main').SearchFriend(q, cs:CreateToken())
+      local sd = nil
+      pcall(function() sd = Z.VMMgr.GetVM('social').AsyncGetSocialData(0, uid, cs:CreateToken(), true) end)
       cs:Recycle()
-      if not ret then rawset(_G, '__stPsMsFindRes', 'ERR no reply') return end
-      if ret.errCode ~= 0 then rawset(_G, '__stPsMsFindRes', 'ERR errCode=' .. tostring(ret.errCode)) return end
-      local tbl = nil
-      pcall(function() tbl = Z.TableMgr.GetTable('ProfessionSystemTableMgr') end)
-      local out, found, sds = {}, {}, {}
-      local snap, svm, swv = Z.VMMgr.GetVM('snapshot'), Z.VMMgr.GetVM('social'), Z.VMMgr.GetVM('switch')
-      for _, v in ipairs(ret.data or {}) do
-        if v.charId ~= 0 then
-          found[#found + 1] = v.charId
-          local sd = v.socialData or {}
-          sds[#found] = v.socialData
-          local av, url, ver, mid, img, dtex, cust = -1, '', '', 0, '', 0, 0
-          pcall(function()
-            mid = svm.GetModelId(sd) or 0
-            local on = swv.CheckFuncSwitch(E.FunctionID.DisplayCustomHeadPhoto)
-            local ai = sd.avatarInfo
-            if ai then
-              av = ai.avatarId or -1
-              local pr = ai.profile
-              if pr then
-                url = tostring(pr.url or '')
-                ver = tostring(pr.verify and pr.verify.version or '')
-              end
-            end
-            if ai and av ~= 0 and av ~= 1 then
-              img = snap.GetConfigHeadProtrait(av) or ''
-            else
-              local p = snap.GetInternalHeadPortrait(v.charId, mid)
-              if on and type(p) == 'number' then dtex = p
-              elseif type(p) == 'string' then img = p
-              else img = snap.GetModelHeadPortrait(mid) or '' end
-              if img == '' and dtex == 0 then img = snap.GetModelHeadPortrait(mid) or '' end
-              if ai and on and url ~= '' then cust = 1 end
-            end
-          end)
-          local b = sd.basicData or {}
-          local p = sd.professionData
-          local pid = p and p.professionId
-          local pname = ''
-          if tbl and pid then
-            local okr, row = pcall(tbl.GetRow, pid, true)
-            if okr and row and row.Name then pname = tostring(row.Name) end
-          end
-          local name = string.gsub(tostring(b.name), '[\t\n]', ' ')
-          out[#out + 1] = table.concat({ tostring(#found), name, tostring(v.charId), tostring(b.showId), tostring(pid),
-            (string.gsub(pname, '[\t\n]', ' ')), tostring(b.level), tostring(av), (string.gsub(url, '[\t\n]', '')),
-            (string.gsub(ver, '[\t\n]', '')), tostring(mid), (string.gsub(tostring(img), '[\t\n]', '')), tostring(dtex),
-            tostring(cust) }, '\t')
-        end
+      if sd ~= nil and sd.basicData and sd.basicData.showId == uid then
+        stPsMsRows({ { charId = uid, socialData = sd } }, 0)
+      else
+        stPsMsByName(q)
       end
-      rawset(_G, '__stPsMsFound', found)
-      rawset(_G, '__stPsMsFoundSd', sds)
-      rawset(_G, '__stPsMsFindRes', 'OK ' .. #found .. ' ' .. string.format('%.1f', cd) ..
-        (#out > 0 and ('\n' .. table.concat(out, '\n')) or ''))
     end, function(e) rawset(_G, '__stPsMsFindRes', 'ERR ' .. tostring(e)) end)()
   end)
   if not ok then rawset(_G, '__stPsMsFindRes', 'ERR ' .. tostring(err)) end
@@ -190,7 +212,7 @@ rawset(_G, '__stPsMsAvGet', function(i)
     end)
   end, function(e) if rawget(_G, '__stPsMsFoundSd') == sds then rawset(_G, key, '0') end end)()
 end)
-rawset(_G, '__stPsMsGhostLua4', true)
+rawset(_G, '__stPsMsGhostLua5', true)
 ";
 
     // Compile the functions once (again after a Lua reset drops them).
@@ -209,7 +231,11 @@ rawset(_G, '__stPsMsGhostLua4', true)
     private bool MpFindStart(string q, bool fromProbe)
     {
         if (_mpFindPending || !MpGhostLuaReady()) return false;
-        _services.Lua.DoString("__stPsMsFind('" + MpLuaEsc(q) + "')");
+        // All digits (≤ 15, so < 2^53 and exact as a Lua number) → also pass it as a UID: Lua tries the by-id lookup
+        // first and only falls back to the name search when it isn't one (see the header).
+        bool uid = q.Length is > 0 and <= 15 && q.TrimStart('0').Length > 0;
+        foreach (char c in q) if (c < '0' || c > '9') { uid = false; break; }
+        _services.Lua.DoString("__stPsMsFind('" + MpLuaEsc(q) + "'" + (uid ? "," + q.TrimStart('0') : "") + ")");
         _mpFindPending = true;
         _mpFindFromProbe = fromProbe;
         _mpFindUntil = MpNow + MpGhostWaitSec;
