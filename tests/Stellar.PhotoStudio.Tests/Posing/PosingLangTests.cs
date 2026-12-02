@@ -48,8 +48,9 @@ public sealed class PosingLangTests
     {
         var en = Load("en");
         Assert.Equal("Click a character to select · Backspace for you", en.GetProperty("pz.hint.select").GetString());
-        // Scene-stays spec (2026-10-02, owner-approved mockup): copies outlive the free camera, so the note names the reset.
-        Assert.Equal("Posing a local copy — only you see it. The real player is hidden until you reset the scene.", en.GetProperty("pz.note.copy").GetString());
+        // Scene-stays spec (2026-10-02, owner-approved mockup): copies outlive the free camera, so the note names the reset
+        // (2026-12-02: and Remove copy, the button that now takes a copy away).
+        Assert.Equal("Posing a local copy — only you see it. The real player is hidden until you remove the copy or reset the scene.", en.GetProperty("pz.note.copy").GetString());
         Assert.Equal("Reset scene", en.GetProperty("sc.reset").GetString());
         Assert.Equal("Press Space to freeze cloth too", en.GetProperty("pz.hint.cloth").GetString());
         Assert.Equal("Reset this person", en.GetProperty("pz.reset").GetString());

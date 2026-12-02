@@ -8,7 +8,7 @@ namespace Stellar.PhotoStudio;
 
 // Pose section (NEW in 2.0.0 — the 1.x Camera › Person fold; posing spec 2026-10-02 § 3, approved prototype "Pose"):
 // PERSON ‹ [person list] ›, POSE (picker + pause/play + restart, the search / ★ favourites list, Moment), EXPRESSION (‹ [search
-// list] › + Hold), HEAD AND EYES (Default | Lens | Free + Lock; the aim pad in Free) and ROTATE + Reset this person. Posing works
+// list] › + Hold), HEAD AND EYES (Default | Lens | Free + Lock; the aim pad in Free) and ROTATE + [Reset this person | Remove copy]. Posing works
 // with the free camera off (scene-stays spec § 5); only being out of the world turns it off. The pose list is
 // Plugin.Emotes.cs. Every control is a lambda read when it fires.
 public sealed partial class Plugin
@@ -22,6 +22,9 @@ public sealed partial class Plugin
     private static readonly float[] AimStepSegW = { 48f, 56f, 56f };
     // Narrower than the person combo's minimum: this row also holds Hold and ?. The cell still stretches it.
     private const float ExpressionComboMinW = 100f;
+    // Reset this person | Remove copy: one label box for both halves (equal split, KB "fused pills"), wide enough for the
+    // longest locale (fil "I-reset ang taong ito" ≈ 150 px bold 13); 2 × 184 + 8 fits the section column.
+    private const float PersonResetLabelW = 160f;
     // The Moment readout also shows "frame 1234" for a pose file ("フレーム 1234" is the widest locale).
     private const float MomentValueW = 92f;
     private readonly ExpressionRows _expressionRows = new();
@@ -38,6 +41,9 @@ public sealed partial class Plugin
         // Click-to-select needs the free camera's picker; off the camera the hint points at ‹ › instead.
         NoteLine(() => T(_freeCam.Active ? "pz.hint.select" : "pz.hint.selectOff")),
         new ConditionalElement(() => _posingCtl.IsCopy, NoteLine(Loc("pz.note.copy"), AccentColor)),
+        // A summon gets the same kind of note: only you see them, Remove copy sends them away (the one way to remove — the
+        // person list has no ✕).
+        new ConditionalElement(() => SummonIds.IsSummon(_posingCtl.Subject), NoteLine(Loc("pz.note.summon"), AccentColor)),
         new ConditionalElement(() => _posingCtl.Failed, NoteLine(Loc("pz.failed"))),
         new ConditionalElement(() => _posingCtl.Full, NoteLine(Loc("pz.full"))),   // controller Q8
     });
@@ -159,7 +165,37 @@ public sealed partial class Plugin
             KitSlider(() => _posingCtl.State.Yaw, v => _posingCtl.SetYaw(v), -PosingController.MaxYaw, PosingController.MaxYaw, PoseEnabled),
             ValueText(() => _posingCtl.State.Yaw, v => _loc.TFormat("pz.unit.degrees", (v >= 0.5f ? "+" : "") + F(v, "0")), "pz.unit.degrees"),
             () => _posingCtl.SetYaw(0f), new SliderOpts(new HelpKeys("pz.rotate", "pz.help.rotate", SecPose), 1f)),
-        // Also the way out of Failed / Loading.
-        Pill(PillKind.Neutral, "pz.reset", ResetPoseSubject, enabled: () => _posingCtl.Available),
+        // User decision 2026-12-02 — the same rule for a nearby copy and a summon: Reset this person = the pose only (the
+        // person stays; also the way out of Failed / Loading); Remove copy = the copy / summon goes (Caution: it stops only
+        // our part — the real player shows again). Recessed when the person has no copy (you, someone not posed yet).
+        PillPair(
+            Pill(PillKind.Neutral, "pz.reset", ResetPoseSubject, PersonResetLabelW, enabled: () => _posingCtl.Available),
+            Pill(PillKind.Caution, "pz.removeCopy", RemovePoseCopy, PersonResetLabelW, enabled: CanRemovePoseCopy)),
     });
+
+    /// <summary>Remove copy is live for someone who HAS one: a nearby player / NPC posed now (copy made or loading) or a
+    /// ready summon. Never you (posed live, no copy).</summary>
+    private bool CanRemovePoseCopy()
+    {
+        if (!_posingCtl.Available || _posingCtl.SubjectIsSelf) return false;
+        var id = _posingCtl.Subject;
+        return SummonIds.IsSummon(id) ? SummonReady(id) : _posingCtl.IsPosed(id);
+    }
+
+    /// <summary>Remove copy: a summon is sent away (Plugin.Summon.cs SendAwaySummon — falls back to you); a nearby player /
+    /// NPC: their pose file off (no hand-back on a model about to go), then the framework's IPoseTarget.Reset() removes the
+    /// copy and shows the real person (what "Reset this person" did before 2026-12-02).</summary>
+    private void RemovePoseCopy()
+    {
+        if (!CanRemovePoseCopy()) return;
+        var id = _posingCtl.Subject;
+        if (SummonIds.IsSummon(id))
+        {
+            if (_services.Summons.Find(id) is { } summon) SendAwaySummon(summon);
+            return;
+        }
+        MmdTakeOff(id.Value, reset: false);
+        _posingCtl.ResetPerson();
+        _panelWin.MarkDirty();
+    }
 }

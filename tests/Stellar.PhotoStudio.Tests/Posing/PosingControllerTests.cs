@@ -1,3 +1,5 @@
+using System;
+using System.Collections.Generic;
 using Stellar.Abstractions.Domain;
 using Stellar.PhotoStudio.Posing;
 using Xunit;
@@ -205,6 +207,43 @@ public sealed class PosingControllerTests
         Assert.Null(r.Ctl.State.Action);
         r.Select(1);
         Assert.NotNull(r.Ctl.State.Action);
+    }
+
+    // User decision 2026-12-02: Reset this person = the pose only — a nearby copy STAYS (the framework's Reset() would
+    // remove it), so each control goes back to its default on the live target and the game action is stopped by the host.
+    [Fact]
+    public void Reset_pose_keeps_a_ready_copy_and_returns_every_control_to_default()
+    {
+        var r = new PosingRig();
+        r.Select(2);
+        r.Ctl.Play(PosingRig.Dance);
+        r.Ctl.SetYaw(40f);
+        var stopped = new List<long>();
+        r.Ctl.ResetPose((id, _) => stopped.Add(id.Value));
+        var calls = r.Target(2).Calls;
+        Assert.DoesNotContain("reset", calls);
+        Assert.Equal(new long[] { 2 }, stopped);
+        Assert.Contains("moment -1.00", calls);
+        Assert.Contains("face 0 hold=False", calls);
+        Assert.Contains("look Head Default lock=False", calls);
+        Assert.Contains("look Eyes Default lock=False", calls);
+        Assert.Equal("yaw 0", calls[^1]);
+        Assert.True(r.Ctl.IsPosed(new EntityId(2)));      // still in the scene
+        Assert.Null(r.Ctl.State.Action);
+        Assert.Equal(0f, r.Ctl.State.Yaw);
+    }
+
+    [Fact]
+    public void Reset_pose_on_you_or_a_copy_not_ready_is_the_full_reset()
+    {
+        var r = new PosingRig();
+        r.Ctl.Play(PosingRig.Dance);
+        r.Ctl.ResetPose((_, _) => throw new InvalidOperationException("no copy to stop"));
+        Assert.Equal("reset", r.Target(1).Calls[^1]);
+        r.Select(2);
+        r.Ctl.SetYaw(10f);                                 // target opened, copy not Ready (still Idle)
+        r.Ctl.ResetPose((_, _) => throw new InvalidOperationException("no copy to stop"));
+        Assert.Equal("reset", r.Target(2).Calls[^1]);
     }
 
     [Fact]

@@ -23,8 +23,9 @@ namespace Stellar.PhotoStudio;
 // reflection — the plugin builds against 2.37) and falls back to reading the framework's private target fields on older
 // frameworks. Polled only while a pick waits (cold). If neither route answers, the pick waits and then fails with the
 // toast, nothing else breaks.
-// Lifetime: like a game pose the choice belongs to the scene — not saved across sessions; Reset this person / a game pose /
-// the scene ending / leaving the world / logout take it off (on you with the hand-back to idle).
+// Lifetime: like a game pose the choice belongs to the scene — not saved across sessions; Reset this person / Remove copy /
+// a game pose / the scene ending / leaving the world / logout take it off (Reset this person with the hand-back to idle —
+// the person stays; on you always).
 // Performance: a 10 Hz step only while a pick waits for its model or a pose plays with the panel up; the folder scan runs on
 // a worker (listing + one content peek per new / changed file, cached by path + mtime + size for the session).
 public sealed partial class Plugin
@@ -145,13 +146,29 @@ public sealed partial class Plugin
         if (_posingCtl.StateFor(key) is { Mmd: not null } s) { s.Mmd = null; s.Playing = false; }
     }
 
-    /// <summary>Reset this person: the pose file off first — on you with the hand-back to idle; a copy is removed by the
-    /// reset itself (no reset of a model about to go).</summary>
+    /// <summary>Reset this person = the pose only, the person stays (user decision 2026-12-02 — same rule for you, a nearby
+    /// copy and a summon; PosingController.ResetPose): the pose file off first WITH the hand-back to idle, since every
+    /// model now stays. Remove copy is <see cref="RemovePoseCopy"/> (Plugin.Section.Pose.cs).</summary>
     private void ResetPoseSubject()
     {
-        bool self = _posingCtl.SubjectIsSelf;
-        MmdTakeOff(_posingCtl.Subject.Value, reset: self);
-        _posingCtl.ResetPerson();
+        MmdTakeOff(_posingCtl.Subject.Value, reset: true);
+        _posingCtl.ResetPose(_stopCopyAction ??= StopCopyAction);
+    }
+
+    private Action<EntityId, IPoseTarget>? _stopCopyAction;
+
+    // A nearby copy's game action off, the copy kept (Motion Studio's ZAnimActionPlayMgr.ResetAction(model)). Cold: a click.
+    private void StopCopyAction(EntityId id, IPoseTarget target)
+    {
+        string? why = null;
+        try
+        {
+            var model = PoseTargetModel.Of(_services.Posing, id, target, _services.Log.Info, _services.Log.Warning);
+            if (model == null) why = "no copy model";
+            else if (!_motionStudio.StopModelAction(model)) why = "ZAnimActionPlayMgr.ResetAction(ZModel, bool) not found";
+        }
+        catch (Exception ex) { why = ex.GetType().Name + ": " + ex.Message; }
+        if (why != null) _services.Log.Warning("[PhotoStudio] Reset this person: couldn't stop the copy's pose (" + why + ")");
     }
 
     /// <summary>Every pose file off — the scene reset / leaving the world (copies are removed by the framework: no reset).</summary>

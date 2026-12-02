@@ -15,8 +15,9 @@ namespace Stellar.PhotoStudio;
 //   • Once Ready the summon is listed by the person picker (Posing/PersonPicker.cs, after the nearby people) and
 //     selected. Every Pose control then works through IPosing.Select(summon.Id) — the controller opens the target at
 //     selection (PosingController.Select) so the free camera / freeze centre can find it (a summon has no game entity).
-//   • Listed row (fw 2.38 ComboRow extras, Plugin.PersonPicker.cs): 20 px portrait (ISummoned.Portrait), the name, a
-//     SUMMONED chip and a ✕ that sends that one away (SendAwaySummon).
+//   • Listed row (fw 2.38 ComboRow extras, Plugin.PersonPicker.cs): 20 px portrait (ISummoned.Portrait), the name and a
+//     SUMMONED chip. Same rule as a nearby copy (user decision 2026-12-02): Pose › Reset this person resets the pose and
+//     keeps the summon; Pose › Remove copy sends it away (SendAwaySummon) — the only way, so the row has no ✕.
 //   • Lifetime: SceneBound + the framework release them on scene end / zone change / logout / unload; Reset scene sends
 //     them all away here (Plugin.Scene.cs). ISummons.Changed re-lists the pickers.
 // ⚠️ Prototype deviation (reported, not substituted): the header shows "N summoned" only — a summon takes no photo-member
@@ -98,9 +99,9 @@ public sealed partial class Plugin
         if (_services.Summons.Summoned.Count > 0) _services.Summons.ReleaseAll();
     }
 
-    /// <summary>A summoned row's ✕ in the person list: its pose file off (like Reset scene: before the model goes), then
-    /// release it. Was it the selection → back to you (the free camera follows). The open list re-reads its rows right
-    /// after this returns, so the pickers are invalidated here, not left to ISummons.Changed.</summary>
+    /// <summary>Pose › Remove copy on a summon (Plugin.Section.Pose.cs RemovePoseCopy): its pose file off (like Reset scene:
+    /// before the model goes), then release it. Was it the selection → back to you (the free camera follows). The pickers
+    /// are invalidated here at once, not left to ISummons.Changed.</summary>
     private void SendAwaySummon(ISummoned summon)
     {
         var id = summon.Id;

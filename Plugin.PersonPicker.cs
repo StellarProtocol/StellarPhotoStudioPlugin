@@ -115,9 +115,10 @@ public sealed partial class Plugin
         public ComboRow Row(PickerRow row, bool marked)
         {
             var t = Current;
-            // A summoned row (approved prototype ps-summon-player.html, fw 2.38 ComboRow extras): 20 px portrait, the name,
-            // a SUMMONED chip and a ✕ that sends them away. Built once per row and cached by PersonPicker, so the two
-            // delegates below are allocated once per summon, not per list open. The picture wins over the dot in the
+            // A summoned row (approved prototype ps-summon-player.html, fw 2.38 ComboRow extras): 20 px portrait, the name
+            // and a SUMMONED chip. No ✕ (user decision 2026-12-02 "same rule"): a summon is removed like a nearby copy, by
+            // the Pose section's Remove copy — one way to remove. Built once per row and cached by PersonPicker, so the
+            // picture delegate is allocated once per summon, not per list open. The picture wins over the dot in the
             // framework, so a posed summon shows no dot (the selected-row wash still marks the pick).
             if (row.Kind == PersonKind.Summoned && row.Summon is ISummoned s)
                 return new ComboRow(Name(row))
@@ -128,7 +129,6 @@ public sealed partial class Plugin
                     PictureLoading = true,
                     PictureSize = 20,
                     Tag = t.SummonedTag, TagColor = SummonTagColor,
-                    OnAction = () => _plugin.SendAwaySummon(s),
                 };
             return new ComboRow(row.Self ? t.You : Label(t, row, ""))
             {

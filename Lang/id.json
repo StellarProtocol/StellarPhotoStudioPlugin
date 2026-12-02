@@ -255,7 +255,7 @@
   "pz.searchExpr": "Cari ekspresi",
   "pz.noMatch": "Tidak ada yang cocok",
   "pz.hint.select": "Klik karakter untuk memilih · Backspace untuk kamu",
-  "pz.note.copy": "Mengatur pose salinan lokal — hanya kamu yang melihatnya. Pemain aslinya disembunyikan sampai kamu mengatur ulang adegan.",
+  "pz.note.copy": "Mengatur pose salinan lokal — hanya kamu yang melihatnya. Pemain aslinya disembunyikan sampai kamu menghapus salinan atau mengatur ulang adegan.",
   "pz.failed": "Karakter ini belum bisa diberi pose sekarang.",
   "pz.off": "Pose bisa diatur setelah kamu berada di dunia.",
   "pz.pose.pick": "Pilih pose",
@@ -280,8 +280,8 @@
   "pz.help.expression": "Ekspresi wajah. Dengan Tahan menyala, ekspresi bertahan sampai kamu menggantinya; jika mati, ekspresi memudar setelah beberapa detik seperti di game.",
   "pz.help.head": "Bawaan: diatur game. Lensa: kepala menoleh ke kamera. Bebas: arahkan dengan panah. Kunci menahan target Lensa di posisi kamera saat ini.",
   "pz.help.eyes": "Bawaan: diatur game. Lensa: mata mengikuti kamera. Bebas: arahkan dengan panah. Kunci menahan target Lensa di posisi kamera saat ini.",
-  "pz.help.rotate": "Memutar orang itu. ↺ mengembalikan ke arah semula.",
-  "pz.full": "Batas foto tercapai — atur ulang seseorang untuk memberi pose orang ini.",
+  "pz.help.rotate": "Memutar orang itu. ↺ mengembalikan ke arah semula. Atur ulang orang ini mengembalikan pose, ekspresi, kepala, mata, dan arah hadapnya ke semula, dan orangnya tetap di adegan. Hapus salinan menghapus salinan pemain lain atau NPC dan menampilkan orang aslinya lagi; pemain yang dipanggil akan dipulangkan.",
+  "pz.full": "Batas foto tercapai — hapus salinan seseorang untuk memberi pose orang ini.",
   "sc.group": "Adegan",
   "sc.help": "Bekukan menjeda seluruh game di layarmu — semua orang, setiap skill dan efek, termasuk karaktermu sendiri — seperti menjeda video. Pertarungan tetap berjalan di server, jadi apa yang terjadi akan terlihat saat kamu melanjutkan. Pembekuan, orang yang diberi pose, dan lapisan yang disembunyikan adalah bagian dari adegan, bukan kamera bebas: semuanya tetap saat kamu keluar, dan hanya Lanjutkan (atau Space di kamera bebas) yang melanjutkan game. Atur ulang adegan, pindah zona, cutscene, atau mematikan Photo Studio mengembalikan semuanya ke normal.",
   "sc.freeze": "❄ Bekukan",
@@ -832,5 +832,7 @@
   "pz.sum.failNote": "Gagal memanggil {0} · coba lagi",
   "pz.sum.already": "{0} sudah ada di sini — dipilih",
   "pz.sum.full": "Batas panggilan tercapai (20)",
-  "pz.sum.unavailable": "Belum bisa memanggil · coba lagi sebentar lagi"
+  "pz.sum.unavailable": "Belum bisa memanggil · coba lagi sebentar lagi",
+  "pz.removeCopy": "Hapus salinan",
+  "pz.note.summon": "Pemain yang dipanggil — hanya kamu yang melihatnya. Hapus salinan akan memulangkannya."
 }
