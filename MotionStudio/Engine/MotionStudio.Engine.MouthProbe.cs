@@ -5,6 +5,9 @@ using System.IO;
 
 namespace Stellar.PhotoStudio;
 
+// TODO(before release): delete the `mpmouth` probe (Engine.MouthProbe*.cs + its hooks in Engine.cs / FrameHook.cs / Face.cs) —
+// the shipped blended mouth is MotionStudio.MouthBake.cs / MouthPlay.cs; kept only while that is validated in game.
+//
 // Motion Studio — `mpmouth` DEV PROBE (no UI, research only): checks the "baked mouth clip" route for BLENDED MMD lip-sync
 // (Face-Expression-Animation.md "Baked mouth clip research"). Today the head plays ONE manual clip per layer (the strongest
 // vowel) → the mouth snaps between shapes. The idea: bake our own head clip whose mouth-bone poses are the weighted mix of

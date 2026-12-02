@@ -46,6 +46,7 @@ internal sealed partial class MotionStudio
         if (_mpGhostShowOn || MpGhostOnStage()) MpGhostShowTick();                 // ghost / clone visibility re-assert, ≤ 2.5 Hz (.CloneShow.cs)
         if (_mpcWindow is { IsShown: true }) MpcUiTick();                         // Clone player window status / countdown (.CloneWindow.cs)
         if (_mpmWindow is { IsShown: true }) MpmUiTick();                         // Add monster window status (.MonsterWindow.cs)
+        if (_mpMouthBakes.Count > 0) MpMouthPoll();                                // blended mouth bakes + 1 Hz head check (.MouthBake.cs)
         MmPoll();                                                                  // `mpmouth` dev probe: Developer Mode only (.MouthProbe*.cs)
     }
 

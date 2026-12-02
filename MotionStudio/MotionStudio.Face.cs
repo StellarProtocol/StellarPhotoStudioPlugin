@@ -19,6 +19,9 @@ namespace Stellar.PhotoStudio;
 //   PlayDefault(-1, false) — ONE call for the whole head, every layer back to base (brows included: the controller
 //   has a brow base state, browBaseState_) — + blink back to what it was — on Stop / let-go (walk away, pick, ✕) /
 //   Remove / logout / dispose / Face OFF. A layer the motion keys nothing on is never sent (the game keeps it).
+// MOUTH (12-02): the BLENDED mouth (MouthBake.cs / MouthPlay.cs — all mouth channels mixed into one baked head clip, い =
+//   m_ha_05 + 0.3 × m_open_03) replaces this file's mouth layer whenever it is ready; the strongest-clip mouth below is the
+//   interim (until the bake is ready) and the fallback (no ECS head comp, bake / play failure).
 //
 // Blend: the head controller has ONE manual state per layer (manualStates_[5]) — two clips on one layer can't blend.
 // Disassembly (11-18, Face-Expression-Animation.md "Manual clip internals"): ECSAnimHeadComp.PlayManualClips with a
@@ -133,6 +136,8 @@ internal sealed partial class MotionStudio
         public string Who = "";
         public long PreT0;                        // preload start (Stopwatch ticks)
         public bool PreDone;                      // [MpFace] preload line written
+        public MpMouth? Mouth;                    // blended (baked) mouth on head layer 6 (MouthPlay.cs); null = not (yet) attached
+        public bool MouthTried;                   // its attach ran (a failure = the strongest-clip mouth for this attach)
     }
 
     // Force every layer out on the next apply (head state may have been reset under us).
@@ -203,7 +208,9 @@ internal sealed partial class MotionStudio
         var mouth = MsMouthSource(d);   // Motion fixes MOUTH: the file whose mouth keys this dancer shows (.MouthPanel.cs)
         int mouthPct = mouth?.MouthPct ?? MouthCurve.MinPercent;
         float mouthLag = (mouth?.MouthShift ?? 0) / 30f;   // + = later: sample earlier in the motion
-        tr.Sample(MpFaceFrame(mc, absSec + _mpFaceLead - mouthLag), _mpFaceCh);   // lead: vowels form ahead of the beat
+        double frame = MpFaceFrame(mc, absSec + _mpFaceLead - mouthLag);   // lead: vowels form ahead of the beat
+        tr.Sample(frame, _mpFaceCh);
+        bool baked = MpMouthFrame(f, tr, frame, mouthPct);   // blended mouth on head layer 6 (MouthPlay.cs) → layer 3 not sent below
         float now = MpNow;
         var w = _mpFaceW;
         Array.Clear(w);
@@ -223,6 +230,7 @@ internal sealed partial class MotionStudio
         for (int li = 0; li < MpFaceLayers.Length; li++)
         {
             int layer = MpFaceLayers[li];
+            if (baked && layer == 3) continue;   // the baked mouth owns it (manual Mouth 3 = head ECS layer 6)
             bool moved = false, any = false;
             for (int c = 0; c < w.Length; c++)
             {
@@ -329,6 +337,7 @@ internal sealed partial class MotionStudio
         var f = d.Face;
         if (f == null) return;
         d.Face = null;
+        MpMouthRelease(f);   // baked mouth: its layer stopped first (MouthPlay.cs)
         try { ApCall(f.Hc, "PlayDefault", -1f, false); }
         catch (Exception ex) { _services.Log.Warning($"[MpFace] PlayDefault failed: {ApMsg(ex)}"); }
         if (f.BlinkOff && f.Blink != null)
@@ -369,10 +378,10 @@ internal sealed partial class MotionStudio
             MsInfo(
                 $"[MpFace] {(final ? "stop " : "")}{sec.ToString("0.0", inv)}s blend={(_mpFaceMulti && !_mpFaceMultiBroken ? "multi" : "single")} " +
                 $"dancer-ticks={_mpFaceDancers} calls={_mpFaceCalls} ({(sec > 0 ? _mpFaceCalls / sec : 0).ToString("0.0", inv)}/s) " +
-                $"skips={_mpFaceSkips} switches={_mpFaceSwitches} weight-only={_mpFaceWeightOnly} pending={_mpFacePendSends} errs={_mpFaceErrs} avg={(_mpFaceCalls > 0 ? _mpFaceTicks * ms / _mpFaceCalls : 0).ToString("0.000", inv)}ms " +
+                $"skips={_mpFaceSkips} switches={_mpFaceSwitches} weight-only={_mpFaceWeightOnly} pending={_mpFacePendSends} errs={_mpFaceErrs} mouth-baked={_mpMouthSends} avg={(_mpFaceCalls > 0 ? _mpFaceTicks * ms / _mpFaceCalls : 0).ToString("0.000", inv)}ms " +
                 $"max={(_mpFaceMaxTicks * ms).ToString("0.000", inv)}ms total={(_mpFaceTicks * ms).ToString("0.0", inv)}ms");
         }
-        _mpFaceCalls = _mpFaceSkips = _mpFaceDancers = _mpFacePendSends = _mpFaceSwitches = _mpFaceWeightOnly = 0;
+        _mpFaceCalls = _mpFaceSkips = _mpFaceDancers = _mpFacePendSends = _mpFaceSwitches = _mpFaceWeightOnly = _mpMouthSends = 0;
         _mpFaceTicks = _mpFaceMaxTicks = 0;
         _mpFaceWinStart = now;
     }

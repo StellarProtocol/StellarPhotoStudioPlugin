@@ -73,32 +73,56 @@ internal sealed partial class MotionStudio
     {
         f.PreT0 = Stopwatch.GetTimestamp();
         f.PreDone = false;
-        var api = ApClipApiGet();
+        var api = MpFaceHoldApi();
         if (api == null) { f.PreDone = true; ApLine($"[MpFace] preload {f.Who}: clip API unavailable — not preloading"); return; }
-        if (_mpFaceCancel == null)
+        float now = MpNow;
+        for (int c = 0; c < f.Full.Length; c++)
+            if (f.Use[c]) MpFaceHoldStart(api, f.Full[c], now);
+        MpFaceScanMissing(f);
+        MpFacePreloadCheck(f);
+    }
+
+    // The clip API + our one rented ZCancelSource. null = the API isn't available. Cold.
+    private ApClipApi? MpFaceHoldApi()
+    {
+        var api = ApClipApiGet();
+        if (api != null && _mpFaceCancel == null)
         {
             try { _mpFaceCancel = api.CancelRent?.Invoke(null, null); }
             catch (Exception ex) { ApLine($"[MpFace] ZCancelSource.Rent failed {ApMsg(ex)}"); }
         }
-        float now = MpNow;
-        for (int c = 0; c < f.Full.Length; c++)
+        return api;
+    }
+
+    // One held load per prefixed clip name, shared by every dancer (and the baked mouth, MouthBake.cs). Already held /
+    // loading / failed → nothing. Cold.
+    private void MpFaceHoldStart(ApClipApi api, string name, float now)
+    {
+        if (_mpFaceHolds.ContainsKey(name)) return;
+        var h = new MpFaceHold { Started = now };
+        _mpFaceHolds[name] = h;
+        try
         {
-            if (!f.Use[c] || _mpFaceHolds.ContainsKey(f.Full[c])) continue;
-            string name = f.Full[c];
-            var h = new MpFaceHold { Started = now };
-            _mpFaceHolds[name] = h;
-            try
-            {
-                var fs = api.FsFromString.Invoke(null, new object[] { name });
-                h.Task = api.LoadClip.Invoke(null, new[] { fs, _mpFaceCancel });
-                if (h.Task == null) { h.State = 2; h.Missing = true; _mpFaceMissNew = true; continue; }
-                _mpFaceLoadsPending++;
-                MpFaceHoldStep(name, h, now);   // a cached clip completes synchronously
-            }
-            catch (Exception ex) { h.State = 2; ApLine($"[MpFace] preload {name}: LoadClip failed {ApMsg(ex)}"); }
+            var fs = api.FsFromString.Invoke(null, new object[] { name });
+            h.Task = api.LoadClip.Invoke(null, new[] { fs, _mpFaceCancel });
+            if (h.Task == null) { h.State = 2; h.Missing = true; _mpFaceMissNew = true; return; }
+            _mpFaceLoadsPending++;
+            MpFaceHoldStep(name, h, now);   // a cached clip completes synchronously
         }
-        MpFaceScanMissing(f);
-        MpFacePreloadCheck(f);
+        catch (Exception ex) { h.State = 2; ApLine($"[MpFace] preload {name}: LoadClip failed {ApMsg(ex)}"); }
+    }
+
+    // Managed copy of a HELD clip's blob (header-gated, Engine.ClipBlob.cs). null = not held / gate failed. Cold.
+    private byte[]? MpFaceHoldBytes(string name)
+    {
+        if (!_mpFaceHolds.TryGetValue(name, out var h) || h.State != 1 || h.Ptr == null) return null;
+        var root = ApPtrOf(h.Ptr);
+        if (root == IntPtr.Zero) return null;
+        var c = new ApClip { Name = name, Ptr = h.Ptr, Root = root, FromLoad = true };   // transient: never freed (the hold owns it)
+        if (!ApClipHeader(c, force: false)) return null;
+        var b = new byte[c.Length];
+        Marshal.Copy(c.Root, b, 0, c.Length);
+        return b;
     }
 
     // From MpFaceApply; real work ≤ 10 Hz and only while a load or a dancer's preload line is outstanding.
