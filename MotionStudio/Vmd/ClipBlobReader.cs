@@ -52,7 +52,7 @@ internal static class ClipBlobReader
     }
 
     // Cubic Hermite with Unity-style tangents (dv/dt), holding the ends — blob.sample_curve.
-    private static double Sample(byte[] b, int ks, int kn, double t)
+    internal static double Sample(byte[] b, int ks, int kn, double t)
     {
         if (kn == 0) return 0.0;
         double K(int k, int f) => BitConverter.ToSingle(b, ks + k * KeySz + f * 4);

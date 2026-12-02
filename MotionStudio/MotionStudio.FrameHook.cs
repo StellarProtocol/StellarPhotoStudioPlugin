@@ -35,7 +35,7 @@ internal sealed partial class MotionStudio
     // True once an install was attempted and failed: everything runs on the framework tick (fallback).
     private bool MpLateFailed => _mpLateHookTried && !_mpLateHooked;
 
-    private void MpLateSync() => s_mpLate = _mpDriveLateOn || _mpCamLateOn || _plLateOn ? this : null;
+    private void MpLateSync() => s_mpLate = _mpDriveLateOn || _mpCamLateOn || _plLateOn || _mmLateOn ? this : null;
 
     // Cold: once. mgrType = the live CameraManager's type when the caller has it; else resolved by name. A type that isn't
     // loaded yet is not a failure (retried at the next Play / camera on).
@@ -79,5 +79,6 @@ internal sealed partial class MotionStudio
         if (_mpDriveLateOn) MpDriveLate();
         if (_mpCamLateOn) MpCamLate();
         if (_plLateOn) MpPlaceFrame();
+        if (_mmLateOn) MmFrame();   // `mpmouth play/blend` dev probe (Engine/MotionStudio.Engine.MouthProbeBake.cs)
     }
 }

@@ -27,6 +27,7 @@ internal sealed partial class MotionStudio
         try { _apPoll?.Dispose(); } catch { }
         _apPoll = null;
         _apVmdJob = null;   // a running conversion's result is dropped when it posts back (ApVmdFinish)
+        try { MmDispose(); } catch { }        // `mpmouth` probe: stop its head layer before the clips are leaked (.MouthProbeBake.cs)
         try { ApClipDispose(); } catch { }    // stops our clip layers, leaks native clips on purpose (Engine.Clip.cs)
         try { if (_apClone != null) ApUnclone(); } catch { }   // don't leak the photo clone model across a plugin reload
     }
@@ -45,6 +46,7 @@ internal sealed partial class MotionStudio
         if (_mpGhostShowOn || MpGhostOnStage()) MpGhostShowTick();                 // ghost / clone visibility re-assert, ≤ 2.5 Hz (.CloneShow.cs)
         if (_mpcWindow is { IsShown: true }) MpcUiTick();                         // Clone player window status / countdown (.CloneWindow.cs)
         if (_mpmWindow is { IsShown: true }) MpmUiTick();                         // Add monster window status (.MonsterWindow.cs)
+        MmPoll();                                                                  // `mpmouth` dev probe: Developer Mode only (.MouthProbe*.cs)
     }
 
     // ── output ────────────────────────────────────────────────────────────────────────────────────────────────────
