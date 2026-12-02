@@ -112,8 +112,8 @@ public sealed class MouthBakeTests
     [Fact]
     public void I_parts_always_name_all_three_clips()
     {
-        // The runtime holds every clip a used shape's parts name; a 0 coefficient must keep its clip so a live
-        // `mpmouth ishape` retune never needs one that wasn't loaded.
+        // The runtime holds every clip a used shape's parts name; a 0 coefficient must keep its clip so a retuned
+        // default never needs one that wasn't loaded.
         foreach (var parts in new[] { MouthShapes.Parts[MouthShapes.I], MouthShapes.IParts(1, 0, 0) })
         {
             var names = new List<string>();
@@ -125,7 +125,7 @@ public sealed class MouthBakeTests
     [Fact]
     public void I_composition_follows_the_input_parts_snapshot()
     {
-        // `mpmouth ishape 40 80 50` — a bake uses the table it was handed, not the live static (never mutated here: tests run in parallel).
+        // A bake uses the table it was handed (MouthBakeInput.Parts), not the static default (never mutated here: tests run in parallel).
         var parts = ((string Clip, double Coef)[][])MouthShapes.Parts.Clone();
         parts[MouthShapes.I] = MouthShapes.IParts(0.8, 0.4, 0.5);
         var inp = Input(Track(1, (VmdFace.I, new[] { 1f })));

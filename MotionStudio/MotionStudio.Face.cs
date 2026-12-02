@@ -194,7 +194,6 @@ internal sealed partial class MotionStudio
     private void MpFaceApply(MpDancer d, int slot, float absSec)
     {
         if (!_mpFaceOn || d.Clip is not { Face: { } tr } mc) return;
-        if (_mmLateOn && slot == _mmSlot) return;   // the `mpmouth` probe owns this head right now (.MouthProbeBake.cs)
         var f = d.Face;
         if (f == null)
         {

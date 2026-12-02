@@ -55,7 +55,7 @@ internal sealed partial class MotionStudio
         MpLateSync();
     }
 
-    private void MpLateSync() => s_mpLate = _mpDriveLateOn || _mpCamLateOn || _plLateOn || _mmLateOn || _msFastOn || _psLateOn || _mlLateOn || _extLate != null ? this : null;
+    private void MpLateSync() => s_mpLate = _mpDriveLateOn || _mpCamLateOn || _plLateOn || _msFastOn || _psLateOn || _mlLateOn || _extLate != null ? this : null;
 
     // Cold: once. mgrType = the live CameraManager's type when the caller has it; else resolved by name. A type that isn't
     // loaded yet is not a failure (retried at the next Play / camera on).
@@ -99,7 +99,6 @@ internal sealed partial class MotionStudio
         if (_mpDriveLateOn) MpDriveLate();
         if (_mpCamLateOn) MpCamLate();
         if (_plLateOn) MpPlaceFrame();
-        if (_mmLateOn) MmFrame();   // `mpmouth play/blend` dev probe (Engine/MotionStudio.Engine.MouthProbeBake.cs)
         if (_msFastOn) MsFastFrame();   // an add in flight: its waits checked at 30 Hz, not 4 Hz (.FastPoll.cs) — a dancer it lands drives next frame
         if (_psLateOn) PsFrame();       // POSE panel: an animated pose file playing on a person (.PoseLay.cs)
         if (_mlLateOn) MpLkFrame();     // Maestro Link: a room start pending — its instant checked per frame (.LinkSync.cs)

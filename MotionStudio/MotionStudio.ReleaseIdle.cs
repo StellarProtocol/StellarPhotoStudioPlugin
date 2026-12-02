@@ -161,12 +161,12 @@ internal sealed partial class MotionStudio
         catch (Exception ex) { why = "threw " + ApMsg(ex); return 0; }
     }
 
-    // L0 src state's first clip pointer (MmReadLayers, the `mpmouth stage` reader; clip0 = a clip blob ROOT — verified by
-    // the probe matching our own clip roots, "OURS mpN"). p1 = the next qword (a 2nd clip of a blend state, if any).
+    // L0 src state's first clip pointer (MsReadLayers, .LayerRead.cs; clip0 = a clip blob ROOT — verified by
+    // the removed `mpmouth stage` probe matching our own clip roots, "OURS mpN"). p1 = the next qword (a 2nd clip of a blend state, if any).
     private long MpL0Clip(uint uid, out long p1, out string why)
     {
         p1 = 0;
-        var rows = MmReadLayers(uid, out why);
+        var rows = MsReadLayers(uid, out why);
         if (rows == null) return 0;
         foreach (var r in rows)
         {

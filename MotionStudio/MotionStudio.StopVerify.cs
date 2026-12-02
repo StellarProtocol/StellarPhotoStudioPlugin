@@ -13,7 +13,7 @@ namespace Stellar.PhotoStudio;
 //   1. Every non-You dancer now gets the landing idle snapshot + the idle replay at Stop (.ReleaseIdle.cs), photo copies
 //      included (a photo copy snaps when it turns ready, MpCheckReady).
 //   2. This file: right after Stop / let-go released a dancer with a reset, read its body L0 src clip (MpL0Clip, the
-//      `mpmouth stage` raw reader) and again ≥ 0.3 s later (engine poll). Still one of OUR clips → replay the idle
+//      raw layer reader, .LayerRead.cs) and again ≥ 0.3 s later (engine poll). Still one of OUR clips → replay the idle
 //      (MpRestoreIdleClip: landing snapshot → held base idle of its rig → your L0 clip if same rig). You (row 0) is only
 //      checked and logged — the game drives your entity, a restore there would fight it.
 //   The immediate read skips the restore when the release already sent the idle PlayClip (it may only apply on the next
@@ -88,7 +88,7 @@ internal sealed partial class MotionStudio
     // " norm=…" of the L0 src state (two reads 0.3 s apart show whether a stuck clip still ADVANCES). Cold.
     private string MpL0Norm(uint uid)
     {
-        var rows = MmReadLayers(uid, out _);
+        var rows = MsReadLayers(uid, out _);
         if (rows != null)
             foreach (var r in rows)
                 if (r.Layer == 0) return " norm=" + r.Src.Norm.ToString("0.###", CultureInfo.InvariantCulture);

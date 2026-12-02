@@ -44,8 +44,7 @@ internal sealed partial class MotionStudio
         public Task<MouthBakeResult?>? Job;
         public ApClip? Clip;
         public int Frames, Users, Seq;
-        public int Ver;                                     // MouthShapes.Version it was made under (`mpmouth ishape`)
-        public (string Clip, double Coef)[][] Parts = null!;   // …and that table (a bake never sees a later swap)
+        public (string Clip, double Coef)[][] Parts = null!;   // the shape table it was made under (MouthShapes.Parts)
         public string Why = "";
     }
 
@@ -56,9 +55,9 @@ internal sealed partial class MotionStudio
     private MpMouthBake MpMouthGet(VmdFaceTrack tr, int pct, string mouthPfx, string basePfx, uint headUid, string who)
     {
         foreach (var b in _mpMouthBakes)
-            if (ReferenceEquals(b.Track, tr) && b.Pct == pct && b.Ver == MouthShapes.Version && b.MouthPfx == mouthPfx && b.BasePfx == basePfx && b.State != 3) return b;
+            if (ReferenceEquals(b.Track, tr) && b.Pct == pct && b.MouthPfx == mouthPfx && b.BasePfx == basePfx && b.State != 3) return b;
         var nb = new MpMouthBake { Track = tr, Pct = pct, MouthPfx = mouthPfx, BasePfx = basePfx, RigUid = headUid, Who = who,
-                                   Started = MpNow, Seq = ++_mpMouthSeq, Ver = MouthShapes.Version, Parts = MouthShapes.Parts };
+                                   Started = MpNow, Seq = ++_mpMouthSeq, Parts = MouthShapes.Parts };
         _mpMouthBakes.Add(nb);
         var api = MpFaceHoldApi();
         if (api == null) { MpMouthFail(nb, "clip API unavailable"); return nb; }
@@ -128,7 +127,7 @@ internal sealed partial class MotionStudio
         try { rig = b.RigUid != 0 ? ApRigBlobCopyUid(b.RigUid) : null; } catch { rig = null; }   // refPose fallback only
         uint flags = 0;
         foreach (var bb in bytes.Values) { flags = BitConverter.ToUInt32(bb, 0x38) & MpMouthFlagsKeep; break; }
-        var hash = MD5.HashData(Encoding.UTF8.GetBytes($"mpmouth-bake|{b.Seq}|{b.Ver}|{b.Pct}|{b.MouthPfx}|{b.BasePfx}|{b.Track.Start}|{b.Track.Frames}"));
+        var hash = MD5.HashData(Encoding.UTF8.GetBytes($"mpmouth-bake|{b.Seq}|{b.Pct}|{b.MouthPfx}|{b.BasePfx}|{b.Track.Start}|{b.Track.Frames}"));
         var tr = b.Track;
         int pct = b.Pct;
         var parts = b.Parts;

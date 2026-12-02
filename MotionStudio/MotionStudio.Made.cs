@@ -10,17 +10,15 @@ namespace Stellar.PhotoStudio;
 // racing a landing, or any future path that forgets to recycle would keep whatever we last laid on it and nothing could
 // release it. The registry closes that hole:
 //   • added where a model is born — ApClonePhotoModel, the clone job's CloneModel, the Lua fetch readback, MpMonStart;
-//   • dropped where it is recycled — ApRecyclePhotoModel / MpGhostRecycle (its uid is noted first, for the probe);
+//   • dropped where it is recycled — ApRecyclePhotoModel / MpGhostRecycle (its uid is noted first);
 //   • OWNED = a stage dancer's model / kept helper, the clone job's helper / clone, the monster job's model, a probe ghost,
 //     the Anim Probe's `clone`, a saved line-up's prefetched look (.SongPrefetch.cs). Anything else is an ORPHAN;
 //   • MsOrphanSweep (Stop, Clear, a saved line-up rebuilt / cancelled, logout / dispose) releases each orphan to idle,
 //     recycles it and logs one "[MpStage] orphan:" line — expected to stay silent; a line there is a bug to chase.
-// The last MsGoneKeep recycled models stay listed for `mpmouth stage` (Engine.MouthProbeStage.cs), which checks whether
-// their uid still has a rig entity (= the recycle did NOT remove it). All cold: adds / recycles / sweeps are user actions.
+// All cold: adds / recycles / sweeps are user actions.
 internal sealed partial class MotionStudio
 {
     private const int MsMadePhoto = 0;   // RecyclePhotoModel; otherwise the MpGhost kinds (Lua 1 / ECS 2, MotionStudio.Ghost.cs)
-    private const int MsGoneKeep = 16;
 
     private sealed class MsMade
     {
@@ -28,12 +26,11 @@ internal sealed partial class MotionStudio
         public IntPtr Ptr;
         public int Kind;
         public string What = "";
-        public float Born, GoneAt;
-        public uint Uid;                 // known once read (sweep / recycle / probe); 0 = never loaded or unreadable
+        public float Born;
+        public uint Uid;                 // known once read (sweep / recycle); 0 = never loaded or unreadable
     }
 
     private readonly List<MsMade> _msMade = new();
-    private readonly List<MsMade> _msGone = new();   // newest last, ≤ MsGoneKeep
 
     private void MsMadeAdd(object? model, int kind, string what)
     {
@@ -62,10 +59,7 @@ internal sealed partial class MotionStudio
     // … and once it returned.
     private void MsMadeGone(MsMade? m)
     {
-        if (m == null || !_msMade.Remove(m)) return;
-        m.GoneAt = MpNow;
-        _msGone.Add(m);
-        if (_msGone.Count > MsGoneKeep) _msGone.RemoveAt(0);
+        if (m != null) _msMade.Remove(m);
     }
 
     private static uint MsUidOf(object model)
@@ -73,7 +67,7 @@ internal sealed partial class MotionStudio
         try { return ApModelOf(model).Uid; } catch { return 0; }
     }
 
-    // Who holds it (null = orphan). Also the probe's "in list" column.
+    // Who holds it (null = orphan).
     private string? MsMadeOwner(MsMade m)
     {
         for (int i = 1; i <= _mpCopyCount; i++)
@@ -133,6 +127,5 @@ internal sealed partial class MotionStudio
     {
         MsOrphanSweep("logout / dispose");
         _msMade.Clear();
-        _msGone.Clear();
     }
 }
