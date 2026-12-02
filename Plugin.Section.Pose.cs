@@ -8,7 +8,8 @@ namespace Stellar.PhotoStudio;
 
 // Pose section (NEW in 2.0.0 — the 1.x Camera › Person fold; posing spec 2026-10-02 § 3, approved prototype "Pose"):
 // PERSON ‹ [person list] ›, POSE (picker + pause/play + restart, the search / ★ favourites list, Moment), EXPRESSION (‹ [search
-// list] › + Hold), HEAD AND EYES (Default | Lens | Free + Lock; the aim pad in Free) and ROTATE + [Reset this person | Remove copy]. Posing works
+// list] › + Hold), HEAD AND EYES (Default | Lens | Free + Lock; the aim pad in Free), PLACE (Plugin.PosePlace.cs — replaced
+// ROTATE 12-02) and [Reset this person | Remove copy]. Posing works
 // with the free camera off (scene-stays spec § 5); only being out of the world turns it off. The pose list is
 // Plugin.Emotes.cs. Every control is a lambda read when it fires.
 public sealed partial class Plugin
@@ -31,7 +32,7 @@ public sealed partial class Plugin
     private bool _poseListOpen;
 
     private HudElement BuildPoseSection() => new ConditionalElement(() => _services.Posing.IsAvailable,
-        SectionColumn(PersonPanel(), PosePanel(), ExpressionPanel(), HeadEyesPanel(), RotatePanel()),
+        SectionColumn(PersonPanel(), PosePanel(), ExpressionPanel(), HeadEyesPanel(), PlacePanel(), PersonResetPanel()),
         SectionPanel("pz.group.person", null, new HudElement[] { NoteLine(Loc("pz.off")) }));
 
     private HudElement PersonPanel() => SectionPanel("pz.group.person", null, new HudElement[]
@@ -159,32 +160,30 @@ public sealed partial class Plugin
     private HudElement AimButton(LookPart part, string glyph, int dx, int dy) => IconButton(glyph,
         () => _posingCtl.Aim(part, dx, dy, PosingController.AimSteps[_settings.AimStepIndex]), enabled: PoseEnabled);
 
-    private HudElement RotatePanel() => SectionPanel("pz.rotate", null, new HudElement[]
+    // [Reset this person | Remove copy] under PLACE, in a caption-less panel (approved prototype ps-place-person.html).
+    private HudElement PersonResetPanel() => PlainPanel(new HudElement[]
     {
-        SettingSlider("pz.rotate",
-            KitSlider(() => _posingCtl.State.Yaw, v => _posingCtl.SetYaw(v), -PosingController.MaxYaw, PosingController.MaxYaw, PoseEnabled),
-            ValueText(() => _posingCtl.State.Yaw, v => _loc.TFormat("pz.unit.degrees", (v >= 0.5f ? "+" : "") + F(v, "0")), "pz.unit.degrees"),
-            () => _posingCtl.SetYaw(0f), new SliderOpts(new HelpKeys("pz.rotate", "pz.help.rotate", SecPose), 1f)),
-        // User decision 2026-12-02 — the same rule for a nearby copy and a summon: Reset this person = the pose only (the
-        // person stays; also the way out of Failed / Loading); Remove copy = the copy / summon goes (Caution: it stops only
-        // our part — the real player shows again). Recessed when the person has no copy (you, someone not posed yet).
+        // User decision 2026-12-02 — the same rule for everyone: Reset this person = the pose and place only (the person
+        // stays; also the way out of Failed / Loading); Remove copy = the copy / summon goes (Caution: it stops only our part
+        // — the real person shows again). Recessed when the person has no copy (you posed live, someone not posed yet).
         PillPair(
             Pill(PillKind.Neutral, "pz.reset", ResetPoseSubject, PersonResetLabelW, enabled: () => _posingCtl.Available),
             Pill(PillKind.Caution, "pz.removeCopy", RemovePoseCopy, PersonResetLabelW, enabled: CanRemovePoseCopy)),
     });
 
-    /// <summary>Remove copy is live for someone who HAS one: a nearby player / NPC posed now (copy made or loading) or a
-    /// ready summon. Never you (posed live, no copy).</summary>
+    /// <summary>Remove copy is live for someone who HAS one: a finished copy stands in for them (fw 2.38
+    /// <c>IPoseTarget.IsCopy</c> — another player's copy, an NPC stand-in, or the copy of you a move made) or a ready summon.
+    /// Recessed for you posed live and while a copy still loads (Reset this person cancels that one).</summary>
     private bool CanRemovePoseCopy()
     {
-        if (!_posingCtl.Available || _posingCtl.SubjectIsSelf) return false;
+        if (!_posingCtl.Available) return false;
         var id = _posingCtl.Subject;
-        return SummonIds.IsSummon(id) ? SummonReady(id) : _posingCtl.IsPosed(id);
+        return SummonIds.IsSummon(id) ? SummonReady(id) : _posingCtl.HasCopy;
     }
 
     /// <summary>Remove copy: a summon is sent away (Plugin.Summon.cs SendAwaySummon — falls back to you); a nearby player /
-    /// NPC: their pose file off (no hand-back on a model about to go), then the framework's IPoseTarget.Reset() removes the
-    /// copy and shows the real person (what "Reset this person" did before 2026-12-02).</summary>
+    /// NPC / the copy of you: their pose file off (no hand-back on a model about to go), then the framework's
+    /// IPoseTarget.Reset() removes the copy and shows the real person (what "Reset this person" did before 2026-12-02).</summary>
     private void RemovePoseCopy()
     {
         if (!CanRemovePoseCopy()) return;

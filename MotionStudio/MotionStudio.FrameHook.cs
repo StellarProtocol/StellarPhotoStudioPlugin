@@ -36,7 +36,26 @@ internal sealed partial class MotionStudio
     // True once an install was attempted and failed: everything runs on the framework tick (fallback).
     private bool MpLateFailed => _mpLateHookTried && !_mpLateHooked;
 
-    private void MpLateSync() => s_mpLate = _mpDriveLateOn || _mpCamLateOn || _plLateOn || _mmLateOn || _msFastOn || _psLateOn || _mlLateOn ? this : null;
+    // One outside per-frame user: Photo Studio's Pose › PLACE gizmo (Plugin.PosePlaceGizmo.cs) rides the same postfix so its
+    // handles sit on this frame's camera. False = the hook can't install (the caller falls back to IFramework.Update).
+    private Action? _extLate;
+
+    internal bool LateFrameAttach(Action frame)
+    {
+        if (!MpLateInstallHook()) return false;
+        _extLate = frame;
+        MpLateSync();
+        return true;
+    }
+
+    internal void LateFrameDetach()
+    {
+        if (_extLate == null) return;
+        _extLate = null;
+        MpLateSync();
+    }
+
+    private void MpLateSync() => s_mpLate = _mpDriveLateOn || _mpCamLateOn || _plLateOn || _mmLateOn || _msFastOn || _psLateOn || _mlLateOn || _extLate != null ? this : null;
 
     // Cold: once. mgrType = the live CameraManager's type when the caller has it; else resolved by name. A type that isn't
     // loaded yet is not a failure (retried at the next Play / camera on).
@@ -84,5 +103,6 @@ internal sealed partial class MotionStudio
         if (_msFastOn) MsFastFrame();   // an add in flight: its waits checked at 30 Hz, not 4 Hz (.FastPoll.cs) — a dancer it lands drives next frame
         if (_psLateOn) PsFrame();       // POSE panel: an animated pose file playing on a person (.PoseLay.cs)
         if (_mlLateOn) MpLkFrame();     // Maestro Link: a room start pending — its instant checked per frame (.LinkSync.cs)
+        _extLate?.Invoke();             // Photo Studio Pose › PLACE gizmo (Plugin.PosePlaceGizmo.cs) — last: this frame's final camera
     }
 }

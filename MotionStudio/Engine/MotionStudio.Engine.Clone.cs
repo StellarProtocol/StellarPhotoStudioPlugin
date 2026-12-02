@@ -40,20 +40,6 @@ internal sealed partial class MotionStudio
         return true;
     }
 
-    // Pose › Reset this person on a nearby player's / NPC's copy (Plugin.ResetPoseSubject): the game action off the copy,
-    // which STAYS — ResetAction(ZModel, noExitState = false), the very call the framework's own copy close makes (fw
-    // PoseActionCalls.ResetModel), since fw 2.38 IPoseTarget has no keep-copy reset. false = manager / method missing.
-    // Cold (one click).
-    internal bool StopModelAction(object model)
-    {
-        var mgr = ApSingleton(ApAnimMgr);
-        if (mgr == null) return false;
-        var mi = ApFindMethod(mgr.GetType(), "ResetAction", 2, ApInst, "ZModel");
-        if (mi == null) return false;
-        mi.Invoke(mgr, new[] { model, (object)false });
-        return true;
-    }
-
     private void ApUnclone()
     {
         if (_apClone == null) { ApLine("no clone held"); return; }

@@ -124,6 +124,22 @@ internal sealed partial class MotionStudio
         return false;
     }
 
+    // Photo Studio Pose › PLACE (Plugin.PosePlaceGizmo.cs): the facing of a posed model (a copy, NPC stand-in, summon or the
+    // copy of you — IPosing.PosedModel) in degrees, the same GoComp read + yaw convention as the anchor capture above. The
+    // framework keeps the placement axes (its BaseYaw) to itself, so Photo Studio derives them as this − the target's Yaw.
+    // Cold: once per person / copy change, never per frame (ApCall allocates).
+    internal bool TryModelYaw(object? model, out double yawDeg)
+    {
+        yawDeg = 0;
+        try
+        {
+            if (model == null || ApCall(model, "GetAttrGoRotation") is not Quaternion rot) return false;
+            yawDeg = MpYawDeg(rot);
+            return true;
+        }
+        catch (Exception ex) { MpStageLog($"place: model yaw read failed {ApMsg(ex)}"); return false; }
+    }
+
     // New anchor, offsets zeroed, and what is on the model right now = this spot (no write needed).
     private static void MpPlaceSetAnchor(MpPlace p, Vector3 pos, Quaternion rot)
     {

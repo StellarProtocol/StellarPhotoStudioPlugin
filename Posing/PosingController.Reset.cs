@@ -8,43 +8,30 @@ namespace Stellar.PhotoStudio.Posing;
 // only), Remove copy (ResetPerson), released people forgotten, the Reset scene / world-left forgets, the pose-file touch.
 internal sealed partial class PosingController
 {
-    /// <summary>Reset this person (user decision 2026-12-02, "same rule" for a nearby copy and a summon): the POSE only —
-    /// action, expression, head / eyes and facing back to normal — and the person STAYS in the scene. Remove copy
+    /// <summary>Reset this person (user decision 2026-12-02, "same rule" for every person): the POSE only — action,
+    /// expression, head / eyes, facing and place back to normal — and the person STAYS in the scene. Remove copy
     /// (<see cref="ResetPerson"/> / the summon's send-away) is the other button.
-    /// <para>You and a summon: the framework's <c>IPoseTarget.Reset()</c> already undoes only what was touched and keeps the
-    /// model (fw SelfPoseModel / SummonPoseModel.Close); a summon's target is opened again at once, since the camera finds a
-    /// summon only through it (<see cref="Select(EntityId)"/>).</para>
-    /// <para>A nearby player / NPC: the framework's <c>Reset()</c> REMOVES the copy (ClonePoseModel) and fw 2.38
-    /// <c>IPoseTarget</c> has no keep-copy reset, so each control is set back to its default on the live target here; the
-    /// game action is stopped by <paramref name="stopCopyAction"/> (the plugin's ZAnimActionPlayMgr.ResetAction(model) —
-    /// the call the framework's own copy close makes). A detected action (the person's own, only held) is just let go
-    /// (Moment −1), as the framework does. A target that is not Ready (Loading / Failed / Full) has no finished copy to
-    /// keep: the full reset, which stays the way out of Failed / a stuck Loading.</para></summary>
-    public void ResetPose(Action<EntityId, IPoseTarget> stopCopyAction)
+    /// <para>fw 2.38 <c>IPoseTarget.ResetPose()</c> does it for everyone: it keeps a finished copy, NPC stand-in, summon or
+    /// copy of you (the target stays Ready — the panel goes back to its defaults, UserPosed so the next poll does not re-show
+    /// the hidden real person's running emote as the copy's), and falls back to the full reset where there is no finished
+    /// copy to keep (you posed live, Loading / Failed / Full — still the way out of those): that target is forgotten, as
+    /// <see cref="ResetPerson"/> does. Replaced the plugin-side keep-copy reset (control-by-control defaults +
+    /// ZAnimActionPlayMgr.ResetAction on the copy, and re-opening a summon's target).</para></summary>
+    public void ResetPose()
     {
-        var id = Subject;
-        bool summon = SummonIds.IsSummon(id);
-        if (SubjectIsSelf || summon || !_targets.TryGetValue(id.Value, out var t) || t.State != PoseTargetState.Ready)
+        var key = Subject.Value;
+        if (!_targets.TryGetValue(key, out var t)) { ResetPerson(); return; }
+        t.ResetPose();
+        if (t.State == PoseTargetState.Ready)
         {
-            ResetPerson();
-            if (summon) TouchForFile();
+            _states[key] = new PersonUiState { UserPosed = true };
             return;
         }
-        var s = State;
-        if (s.Action is not null)
-        {
-            t.Moment = -1f;
-            if (!s.Detected) stopCopyAction(id, t);
-        }
-        t.SetExpression(0, false);
-        t.Aim(LookPart.Head, 0f, 0f);
-        t.Aim(LookPart.Eyes, 0f, 0f);
-        t.SetLook(LookPart.Head, LookMode.Default, false);
-        t.SetLook(LookPart.Eyes, LookMode.Default, false);
-        t.Yaw = 0f;
-        // The panel back to its defaults. UserPosed: the copy now stands still — don't let the next poll re-show the real
-        // (hidden) person's running emote as this copy's pose.
-        _states[id.Value] = new PersonUiState { UserPosed = true };
+        _targets.Remove(key);
+        _states.Remove(key);
+        AnnouncePosed();
+        // A summon not Ready yet took the full reset: open its target again — the camera finds a summon only through it.
+        if (SummonIds.IsSummon(Subject)) TouchForFile();
     }
 
     /// <summary>Returns the subject to normal and forgets them — including from a <see cref="PoseTargetState.Failed"/> or
