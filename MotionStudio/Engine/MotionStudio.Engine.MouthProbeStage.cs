@@ -10,7 +10,8 @@ namespace Stellar.PhotoStudio;
 // registry somehow lacks, each with uid, who holds it ("in list" — NO = an orphan Stop can't reach), the dancer's
 // Laid / Driven / clip, our per-layer record (MsLaidOn) and the BODY rig's animator layers read raw (MmReadLayers, the
 // `mpmouth state` reader pointed at the body uid): weight, speed, src/dst state id, normT, first clip pointer (layout
-// unverified, compared with every clip blob we hold → "OURS <name>"). After a good Stop a clone's L0 src clip0 should NOT
+// unverified, compared with every clip blob we hold → "OURS <name>" if we made it,
+// "HELD <name>" if it is a game clip we hold). After a good Stop a clone's L0 src clip0 should NOT
 // be one of ours. The last recycled models are listed too, with how many render entities still carry their uid (> 0 =
 // the recycle did not remove the ECS model). Cold, one command; reflection + raw ECS reads are fine here.
 internal sealed partial class MotionStudio
@@ -21,7 +22,10 @@ internal sealed partial class MotionStudio
                $"recycled-kept={_msGone.Count} cloneJob={(_mpCloneJob == null ? "-" : _mpCloneJob.Match.Name + " @" + _mpCloneJob.Step)} " +
                $"monJob={(_mpMon == null ? "-" : _mpMon.Label + " @" + _mpMon.Step)} restore={(_msRestore == null ? "-" : _msRestore.Done ? "done" : "running")}");
         var roots = new Dictionary<long, string>();
-        foreach (var kv in _apClips) if (kv.Value.Root != IntPtr.Zero) roots[(long)kv.Value.Root] = kv.Key;
+        // OURS = a blob we created; HELD = a game clip we only hold a LoadClip ref on (base idles, face / mouth shapes) —
+        // the game's own idle plays that same shared blob, so it must not read as ours (Stop take 3, .ReleaseIdle.cs).
+        foreach (var kv in _apClips)
+            if (kv.Value.Root != IntPtr.Zero) roots[(long)kv.Value.Root] = (kv.Value.FromLoad ? "HELD " : "OURS ") + kv.Key;
 
         uint me = 0;
         try { me = ApPlayerEntity() == null ? 0 : ApResolveModel(clone: false)?.Uid ?? 0; } catch { }
@@ -56,7 +60,7 @@ internal sealed partial class MotionStudio
     }
 
     private static string MmOurs(Dictionary<long, string> roots, long p) =>
-        p != 0 && roots.TryGetValue(p, out var n) ? " OURS " + n : "";
+        p != 0 && roots.TryGetValue(p, out var n) ? " " + n : "";   // n = "OURS <name>" or "HELD <name>"
 
     private MpDancer? MmDancerOf(object model)
     {

@@ -67,6 +67,7 @@ internal sealed partial class MotionStudio
         public bool UiAddLine;         // card: "+ Add a file" was clicked → an empty layer line waits for a pick (.DancerLines.cs)
         public long IdleClip;          // Ghost dancer: the game idle clip root its L0 played when it landed (0 = none), its
         public int IdleLen; public ulong IdleHash;   // blob header Length + Hash then — Stop replays it (.ReleaseIdle.cs)
+        public float IdleRetryUntil;   // > 0 = the landing snapshot found no clip yet, retried until then (.IdleBase.cs)
     }
 
     private readonly MpDancer?[] _mpDancers = new MpDancer?[MpSlots];   // [0] = You (always), [1..20] = copies, packed

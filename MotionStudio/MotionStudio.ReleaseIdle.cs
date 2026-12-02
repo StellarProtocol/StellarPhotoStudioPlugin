@@ -24,8 +24,13 @@ namespace Stellar.PhotoStudio;
 // The blob is the GAME's (its clip cache): never ReleaseClip / dispose it, and never record it in _apLayerClip (a later
 // free of OUR clip must not stop it). Use-after-free guard: at landing we keep the blob header's Length + Hash; on Stop the
 // pointer is replayed only if its header still passes the gate (ValidationPtr == root, readable, same Length + Hash,
-// sane bone count / length). Else fall back to YOUR current L0 clip when the dancer's rig hash equals yours (same body =
-// same idle, as the probe showed), else leave it and log why. PlayBaseState stays first (harmless; the game's own route).
+// sane bone count / length). Else fall back to the held game BASE IDLE of the dancer's body (as_f_ / as_m_base_idle,
+// .IdleBase.cs), else YOUR current L0 clip when the dancer's rig hash equals yours (same body = same idle, as the probe
+// showed), else leave it and log why. PlayBaseState stays first (harmless; the game's own route).
+// Take 3 (live 2026-12-02, Qeno kept dancing): (1) "ours" = only blobs WE CREATED (!FromLoad). The VMD loader HOLDS the
+// game's own as_f_base_idle — the very shared cache blob a female clone idles on — so counting held clips as ours rejected
+// Qeno's real idle ("already plays OUR clip") and the you-fallback ("you play OUR clip"). (2) At landing L0 often has no
+// clip yet ("src state 0 has no clip") → the landing read is retried each 250 ms engine poll for ≤ 2 s (.IdleBase.cs).
 // Cold: landing / first lay / Stop — reflection Invoke + VirtualQuery'd raw reads are fine.
 internal sealed partial class MotionStudio
 {
@@ -68,22 +73,27 @@ internal sealed partial class MotionStudio
     }
 
     // ── landing snapshot ──────────────────────────────────────────────────────────────────────────────────────────
-    // when: log tag ("landed" / "first lay"). Only Ghost dancers (clone player / monster) need it. Re-snapshots each call
-    // (a re-landed dancer takes its new clip); never takes one of OUR clips.
-    private void MpIdleSnap(MpDancer d, string when)
+    // when: log tag ("landed" / "first lay" / "landed, retry"). Only Ghost dancers (clone player / monster) need it.
+    // Re-snapshots each call (a re-landed dancer takes its new clip); never takes one of OUR clips. A "landed" miss arms the
+    // ≤ 2 s retry (.IdleBase.cs); quiet = a retry's misses aren't logged (only its hit, or the give-up line).
+    // Returns true = taken.
+    private bool MpIdleSnap(MpDancer d, string when, bool quiet = false)
     {
-        if (d.IsYou || d.Ghost == 0) return;
+        if (d.IsYou || d.Ghost == 0) return false;
         d.IdleClip = 0;
-        if (d.Uid == 0) { MpStageLog($"idle snap ({when}) {d.Label}: no uid yet"); return; }
+        if (when == "landed") { MpBaseIdleEnsure(); MpIdleRetryArm(d); }   // base idles held for the Stop fallback
+        if (d.Uid == 0) { if (!quiet) MpStageLog($"idle snap ({when}) {d.Label}: no uid yet"); return false; }
         long p, p1;
-        try { p = MpL0Clip(d.Uid, out p1, out var why); if (p == 0) { MpStageLog($"idle snap ({when}) {d.Label} uid={d.Uid}: {why}"); return; } }
-        catch (Exception ex) { MpStageLog($"idle snap ({when}) {d.Label}: read threw {ApMsg(ex)}"); return; }
-        if (MpIsOurClip(p)) { MpStageLog($"idle snap ({when}) {d.Label} uid={d.Uid}: L0 already plays OUR clip 0x{p:X} — not taken"); return; }
+        try { p = MpL0Clip(d.Uid, out p1, out var why); if (p == 0) { if (!quiet) MpStageLog($"idle snap ({when}) {d.Label} uid={d.Uid}: {why}"); return false; } }
+        catch (Exception ex) { if (!quiet) MpStageLog($"idle snap ({when}) {d.Label}: read threw {ApMsg(ex)}"); return false; }
+        if (MpIsOurClip(p)) { MpStageLog($"idle snap ({when}) {d.Label} uid={d.Uid}: L0 already plays OUR clip 0x{p:X} — not taken"); d.IdleRetryUntil = 0; return false; }
         if (!MpIdleHeader(p, out int len, out ulong hash, out uint flags, out string bad))
-        { MpStageLog($"idle snap ({when}) {d.Label} uid={d.Uid}: clip0 0x{p:X} fails the blob gate ({bad})"); return; }
-        d.IdleClip = p; d.IdleLen = len; d.IdleHash = hash;
+        { if (!quiet) MpStageLog($"idle snap ({when}) {d.Label} uid={d.Uid}: clip0 0x{p:X} fails the blob gate ({bad})"); return false; }
+        d.IdleClip = p; d.IdleLen = len; d.IdleHash = hash; d.IdleRetryUntil = 0;
         MpStageLog($"idle snap ({when}) {d.Label} uid={d.Uid}: L0 clip 0x{p:X} len={len} flags=0x{flags:X}" +
-                   $"{((flags & 2) != 0 ? " looped" : " NOT looped")} (+8 = 0x{p1:X}{(p1 != 0 ? " — 2nd clip ptr? blend state, only clip0 kept" : "")})");
+                   $"{((flags & 2) != 0 ? " looped" : " NOT looped")} (+8 = 0x{p1:X}{(p1 != 0 ? " — 2nd clip ptr? blend state, only clip0 kept" : "")})" +
+                   $"{MpHeldTag(p)}");
+        return true;
     }
 
     // ── Stop: replay the snapshot ─────────────────────────────────────────────────────────────────────────────────
@@ -98,10 +108,20 @@ internal sealed partial class MotionStudio
         else p = d.IdleClip;
         if (p == 0)
         {
+            // Fallback 1: the held game base idle of its body (as_f_ / as_m_base_idle, .IdleBase.cs). 2: your current L0.
             string why = src;
-            p = MpYourIdleClip(d, out src);
-            if (p == 0) { MpStageLog($"idle restore {d.Label} uid={d.Uid}: {why}; fallback: {src} — left as is"); return " · idle clip FAILED " + why + "; " + src; }
-            src = why + " → " + src;
+            p = MpBaseIdleClip(d, out var baseWhy);
+            if (p != 0) src = why + " → " + baseWhy;
+            else
+            {
+                p = MpYourIdleClip(d, out src);
+                if (p == 0)
+                {
+                    MpStageLog($"idle restore {d.Label} uid={d.Uid}: {why}; base idle: {baseWhy}; your clip: {src} — left as is");
+                    return " · idle clip FAILED " + why + "; base idle: " + baseWhy + "; " + src;
+                }
+                src = why + " → base idle: " + baseWhy + " → " + src;
+            }
         }
         var api = ApClipApiGet();
         var ebp = api == null ? null : ApMakeEbp((IntPtr)p);
@@ -156,11 +176,22 @@ internal sealed partial class MotionStudio
         return 0;
     }
 
+    // OURS = a blob WE CREATED (converter / bake / clipmod: !FromLoad). A FromLoad clip is the GAME's cached blob we merely
+    // hold a LoadClip ref on (base idles, face / mouth shape clips) — the same pointer the game's own idle plays, so it
+    // must never count as ours (take 3: the held as_f_base_idle made Qeno's real idle look like OUR clip).
     private bool MpIsOurClip(long p)
     {
-        foreach (var kv in _apClips) if ((long)kv.Value.Root == p) return true;
-        foreach (var f in _apClipFree) if ((long)f.Clip.Root == p) return true;
+        if (p == 0) return false;
+        foreach (var kv in _apClips) if (!kv.Value.FromLoad && (long)kv.Value.Root == p) return true;
+        foreach (var f in _apClipFree) if (!f.Clip.FromLoad && (long)f.Clip.Root == p) return true;
         return false;
+    }
+
+    // " (= held game clip <name>)" when p is a game clip we hold a LoadClip ref on — log readability only.
+    private string MpHeldTag(long p)
+    {
+        if (p != 0) foreach (var kv in _apClips) if (kv.Value.FromLoad && (long)kv.Value.Root == p) return " (= held game clip " + kv.Key + ")";
+        return "";
     }
 
     // BlobAssetHeader gate (Engine.ClipBlob.cs layout): 32 B before the root, ValidationPtr == root, sane Length; then the

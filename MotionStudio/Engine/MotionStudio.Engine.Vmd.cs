@@ -105,7 +105,9 @@ internal sealed partial class MotionStudio
             var b = ApClipBytes(n, false);
             if (b != null) idles.Add((n, b));
         }
-        foreach (var n in job.LoadedByUs) if (_apClips.ContainsKey(n)) ApClipRemove(n);   // bytes copied → release ours
+        // The idle clips stay HELD for the session (were released here before 2026-12-02): Stop hands a Clone player /
+        // monster back to its body's base idle by PlayClip on that very pointer (MotionStudio.IdleBase.cs), and the next
+        // conversion reuses them. A LoadClip ref on the game's shared cached blob — not memory that grows.
         job.LoadedByUs.Clear();
         job.Running = true;
         job.Frac = 0.1f;
@@ -219,13 +221,12 @@ internal sealed partial class MotionStudio
     }
 
     // Drop the running job (Motion Player Cancel). A worker already converting finishes on its own and its result is
-    // discarded by ApVmdFinish (`_apVmdJob != job`). Idle clips this job loaded are released if they arrived; one still
-    // loading stays held when it lands (a game clip, reused by the next job — not a leak that grows).
+    // discarded by ApVmdFinish (`_apVmdJob != job`). Idle clips this job loaded stay held (like after a conversion, ApVmdTick);
+    // one still loading is kept when it lands (a game clip, reused by the next job — not a leak that grows).
     private void ApVmdCancel(ApVmdJob job)
     {
         if (_apVmdJob != job) return;
         _apVmdJob = null;
-        foreach (var n in job.LoadedByUs) if (_apClips.ContainsKey(n)) ApClipRemove(n);
         job.LoadedByUs.Clear();
     }
 

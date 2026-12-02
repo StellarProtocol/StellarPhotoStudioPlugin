@@ -44,6 +44,7 @@ internal sealed partial class MotionStudio
         if (_mpFindPending) MpFindPoll();                                          // search answer pending (.GhostLua.cs)
         if (!MsFastLive) MsAddChainPoll();  // fetch / clone / monster / line-up adds — at 30 Hz from the frame hook while one runs (.FastPoll.cs)
         MsFastSync();                                                              // fast add poll on / off (cold)
+        if (_mpIdleRetryAny) MpIdleRetryTick();                                    // landing idle snapshot retry, ≤ 2 s after an add (.IdleBase.cs)
         if (_mpGhostShowOn || MpGhostOnStage()) MpGhostShowTick();                 // ghost / clone visibility re-assert, ≤ 2.5 Hz (.CloneShow.cs)
         if (_mpcWindow is { IsShown: true }) MpcUiTick();                         // Clone player window status / countdown (.CloneWindow.cs)
         if (_mpmWindow is { IsShown: true }) MpmUiTick();                         // Add monster window status (.MonsterWindow.cs)
