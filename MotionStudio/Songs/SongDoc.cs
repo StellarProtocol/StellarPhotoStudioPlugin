@@ -14,10 +14,16 @@ namespace Stellar.PhotoStudio.Songs;
 //   "music":  { "offset": 0.25 },                                     seconds
 //   "camera": { "offset": -0.1, "height": 0, "distance": 0, "side": 0, "zoom": 1.0, "forward": 0, "turn": 0 },
 //             s, m, m, m, factor (1 = file fov), m, degrees — forward / turn = the camera base (12-02; older files lack them → 0)
-//   "setup":  { "dancers": [ { "dance": FileRef, "layers": [ FileRef, … ] }, … ],   by position: You, Copy 1, …
+//   "setup":  { "dancers": [ { "dance": FileRef, "layers": [ FileRef, … ],                 by position: You, Copy 1, …
+//                              "source": { "kind": "player", "charId": "1239090", "name": "Qeno" },
+//                              "place":  { "side": 1.5, "forward": 0, "height": 0, "turn": 90 } }, … ],
 //               "camera": { "file": FileRef, "on": true }, "music": { "file": FileRef, "on": true } }
 // }   FileRef = { "name", "size", "sha1" }; "kind" / "tpose" / "fps" / "mouthOpen" / "mouthShift" are omitted when default
 //     (auto / off / name rule / 100 % / 0) — still version 1: older files simply lack them.
+//   source (12-02): WHO the dancer is — kind "you" (row 0) / "copy" (a photo copy of you) / "player" {charId, name} /
+//     "monster" {modelId, name}; place = WHERE it stands: Side / Forward / Height (m) / Turn (deg) relative to YOUR spot +
+//     facing at save time, re-applied around your spot at load (Place mode anchor math). Both omitted when unknown / at your
+//     spot. A setup with NO source on any dancer (written before 12-02) = copies of you, as before (SongRestore.cs).
 // Per-file fixes + music / camera offsets + camera tune are written AT ONCE on change (debounced, SongStore); "setup"
 // only by Save setup. A file is matched by NAME first (case-insensitive), else by size + content fingerprint — so a
 // renamed file keeps its fixes and its place in the setup (the entry takes the new name on the next write).
@@ -164,6 +170,26 @@ internal sealed class SongSetupDancer
 {
     [JsonPropertyName("dance")] public SongFileRef? Dance { get; set; }
     [JsonPropertyName("layers")] public List<SongFileRef> Layers { get; set; } = new();
+    [JsonPropertyName("source")] public SongSource? Source { get; set; }   // null = written before 12-02 (a copy of you)
+    [JsonPropertyName("place")] public SongPlace? Place { get; set; }      // null = at your spot, facing your way
+}
+
+/// <summary>Who a saved dancer is. Kind: "you" / "copy" / "player" / "monster" (SongRestore.Kinds); unused fields omitted.</summary>
+internal sealed class SongSource
+{
+    [JsonPropertyName("kind")] public string Kind { get; set; } = "";
+    [JsonPropertyName("charId")] public string? CharId { get; set; }   // player: the game's charId as Lua printed it (digits)
+    [JsonPropertyName("modelId")] public int? ModelId { get; set; }    // monster: the body's ModelID (Add monster row)
+    [JsonPropertyName("name")] public string? Name { get; set; }       // player / monster: the row label (for "Couldn't load …")
+}
+
+/// <summary>Where a saved dancer stands, relative to YOUR spot + facing (metres / degrees, Place mode axes).</summary>
+internal sealed class SongPlace
+{
+    [JsonPropertyName("side")] public double Side { get; set; }
+    [JsonPropertyName("forward")] public double Forward { get; set; }
+    [JsonPropertyName("height")] public double Height { get; set; }
+    [JsonPropertyName("turn")] public double Turn { get; set; }
 }
 
 internal sealed class SongSetupPick
@@ -177,4 +203,7 @@ internal sealed class SongSetup
     [JsonPropertyName("dancers")] public List<SongSetupDancer> Dancers { get; set; } = new();
     [JsonPropertyName("camera")] public SongSetupPick? Camera { get; set; }
     [JsonPropertyName("music")] public SongSetupPick? Music { get; set; }
+
+    /// <summary>Written with sources (12-02+): Use this song rebuilds the line-up (SongRestore.cs). false = old setup.</summary>
+    [JsonIgnore] public bool HasSources => Dancers.Exists(d => d.Source != null);
 }
