@@ -5,7 +5,8 @@ using UnityEngine;
 
 namespace Stellar.PhotoStudio;
 
-// Motion Studio — "move copy here" (STAGE pin button, approved addendum MOVE HERE option A, 2026-11-18). The copy jumps to
+// Motion Studio — "move copy here" (was the card pin; since Place mode 2026-12-02 it is the Place popover's "To me" pill and
+// the `mpmove <slot>` probe; it also sets the copy's new Place ANCHOR, MotionStudio.Place.cs). The copy jumps to
 // where you stand, facing your way. It is the SAME photo-copy model (no re-clone), so its ECSUid, motion pick, clip and
 // place on the shared clock are untouched: a playing copy keeps dancing in sync from the new spot, a frozen one keeps its
 // pose (its LastNorm is cleared so the frozen re-pose sends the pose once more, in case the move reset anything).
@@ -33,7 +34,7 @@ internal sealed partial class MotionStudio
     private ColorRgba MpStageRowFill(int slot) =>
         MpMoveFlashing(slot) ? Over(StatusOn with { A = 0.22f }, TileColor()) : TileColor();
 
-    // Pin click (and `mpmove <slot>`). Works while the group loads too (only ✕ is replaced by the progress text then).
+    // Place popover "To me" (and `mpmove <slot>`). Works while the group loads too.
     private void MpMoveCopyHere(int slot)
     {
         var d = MpDancerAt(slot);
@@ -57,6 +58,8 @@ internal sealed partial class MotionStudio
             MpFail("ms.err.move", who);
             return;
         }
+        MpPlaceSetAnchor(MpPlaceOf(d), pos, rot);   // "To me": this spot is the copy's new anchor, offsets zeroed (.Place.cs)
+        _plShDirty = true;
         d.LastNorm = -1f;   // frozen: the 10 Hz re-pose sends the held pose once more; playing: the drive sends every tick anyway
         MpClothOnDancer(d, "move here");   // teleported cloth would whip from the old spot — autoreset only (.Cloth.cs)
         Vector3? after = MpModelPos(d.Model);

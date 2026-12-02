@@ -61,6 +61,7 @@ internal sealed partial class MotionStudio
         public int SkirtMode = -1;     // skirt weight-mode override: -1 = global, 0 = fixed, 1 = dynamic (same lifetime)
         public int SkirtPivot = -1;    // skirt pivot override: -1 = global, 0 = shared (hip joint), 1 = own root (same lifetime)
         public string RigHash = "";    // the rig its clip was converted on at the last Play all (MotionStudio.Rigs.cs)
+        public MpPlace? Place;         // Place mode anchor + offsets (MotionStudio.Place.cs); lives and dies with the copy
         public bool UiAddLine;         // card: "+ Add a file" was clicked → an empty layer line waits for a pick (.DancerLines.cs)
     }
 
@@ -143,6 +144,7 @@ internal sealed partial class MotionStudio
 
     private void MpRecycle(MpDancer d, int slot)
     {
+        if (d == _plD) MpPlaceExit("copy removed");   // ✕ / Clear / logout: Place mode ends with its copy (.Place.cs)
         if (d.Model == null) return;
         try
         {

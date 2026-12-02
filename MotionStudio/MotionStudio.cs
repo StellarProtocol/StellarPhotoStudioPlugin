@@ -65,6 +65,7 @@ internal sealed partial class MotionStudio
         InitMpFixes();         // Motion fixes: per-motion T-pose fix + angle (MotionStudio.Fixes.cs)
         InitMpFixesWindow();   // its child window + help popover (.FixesWindow.cs, .FixesTip.cs)
         InitMpStart();         // START row: count-in, Hide window, hotkeys, countdown badge (.Start.cs)
+        InitMpPlace();         // Place mode popover (.PlacePopover.cs; gizmo built on first use)
         _services.ClientState.Logout += OnMpLogout;
         _mpTick = _services.Framework.Every(TimeSpan.FromMilliseconds(100), MpTickFn);
     }
@@ -77,6 +78,7 @@ internal sealed partial class MotionStudio
         CloseClonePlayer();
         DisposeMpMonster();   // list-build timer + the Add monster window
         CloseMotionFixes();
+        MpPlaceDispose();   // Place mode off, gizmo overlay destroyed (.PlaceInput.cs)
         DisposeMsText();
         // Stop (You reset), recycle every stage copy, drop the clips (the engine's dispose right after leaks them on purpose).
         try { MpShutdown(); } catch { }
@@ -105,6 +107,7 @@ internal sealed partial class MotionStudio
     private void OnMpLogout()
     {
         MpStartLogout();   // count-in dropped, badge hidden, nothing to bring back
+        MpPlaceExit("logout");
         try { MpShutdown(); } catch (Exception ex) { _services.Log.Warning($"[MotionStudio] logout cleanup: {ex.Message}"); }
         _mpWindow.SetVisible(false);
         CloseClonePlayer();

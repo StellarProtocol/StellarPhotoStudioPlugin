@@ -4,7 +4,8 @@ using Stellar.Abstractions.Services;
 
 namespace Stellar.PhotoStudio;
 
-// Motion Studio — the ONE per-rendered-frame hook, shared by the dancers (CopyDrive.cs) and the MMD camera (CameraRoute.cs).
+// Motion Studio — the ONE per-rendered-frame hook, shared by the dancers (CopyDrive.cs), the MMD camera (CameraRoute.cs) and
+// the Place-mode gizmo (PlaceInput.cs).
 // Harmony POSTFIX on Panda.ZGame.CameraManager.LateUpdate(float): a plain by-value float, so no in/ref-struct trampoline
 // crash (Harmony-Rewired-Input-Patching.md); PushStateToUnityCamera(ref CameraState) is never patched.
 //
@@ -34,7 +35,7 @@ internal sealed partial class MotionStudio
     // True once an install was attempted and failed: everything runs on the framework tick (fallback).
     private bool MpLateFailed => _mpLateHookTried && !_mpLateHooked;
 
-    private void MpLateSync() => s_mpLate = _mpDriveLateOn || _mpCamLateOn ? this : null;
+    private void MpLateSync() => s_mpLate = _mpDriveLateOn || _mpCamLateOn || _plLateOn ? this : null;
 
     // Cold: once. mgrType = the live CameraManager's type when the caller has it; else resolved by name. A type that isn't
     // loaded yet is not a failure (retried at the next Play / camera on).
@@ -71,10 +72,12 @@ internal sealed partial class MotionStudio
         if (p != null) p.MpLateFrame();
     }
 
-    // Dancers first, then the camera (independent: the camera anchor is captured at Play all, not read per frame).
+    // Dancers first, then the camera (independent: the camera anchor is captured at Play all, not read per frame), then the
+    // Place-mode gizmo (MotionStudio.PlaceInput.cs) — last, so it projects with this frame's final camera.
     private void MpLateFrame()
     {
         if (_mpDriveLateOn) MpDriveLate();
         if (_mpCamLateOn) MpCamLate();
+        if (_plLateOn) MpPlaceFrame();
     }
 }

@@ -8,7 +8,7 @@ namespace Stellar.PhotoStudio;
 // Motion Studio — DANCERS panel (prototype §1 / §4 / §5c / §6): caption "DANCERS" + accent "N / 20" + hint, then ONE card
 // per dancer in a scrolling list, then ONE row of pills [+ Copy · + Player (Primary) · + Monster · Clear].
 //
-// Card = a Tile bubble: line 1 = label (62) · "Dance" ComboBox (fills) · pin (You: the HIDE ME eye) · ✕ (You: blank; while
+// Card = a Tile bubble: line 1 = label (62) · "Dance" ComboBox (fills) · move (You: the HIDE ME eye) · ✕ (You: blank; while
 // the group loads: that dancer's progress "ready" / "NN%" / "waiting"); then the card's lower lines (.DancerLines.cs):
 // layer lines ("Face / lip" / "Extra", ＋ and ✕), or the muted "+ Add a file (face, lip or hands)" line, the T-pose hint
 // line, the red "Couldn't read this file" line.
@@ -142,6 +142,8 @@ internal sealed partial class MotionStudio
         }, Gap: MsLineGap))
         {
             FillColorFn = () => MsCardFill(MpRowSlot(r)), CornerRadius = 6f, PaddingX = MsCardPadX, PaddingY = MsCardPadY,
+            // Place mode: the copy's card gets the accent outline (prototype .sel, 2 px inside the edge)
+            OutlineColorFn = () => MpPlacing(MpDancerAt(MpRowSlot(r))) ? Menu.MenuAccent : null, OutlineWidth = 2f,
         }, Width: MsCardW);
 
     private HudElement MsCardLine1(int r) => new RowElement(new HudElement[]
@@ -153,7 +155,7 @@ internal sealed partial class MotionStudio
         new CellElement(MsPicker(() => MsDanceCombo().Rows, () => MsDanceCaption(r),
             () => MsComboIndexOf(MsDanceCombo(), MpDancerAt(MpRowSlot(r))?.Motion),
             i => { if (MsComboPick(_msDanceRows, i, out var f)) MsSetDance(MpRowSlot(r), f); }, MsDanceComboW), Weight: 1f),
-        new ConditionalElement(() => MsIsYouRow(r), MpEyeIcon(), MpPinIcon(r)),   // You: HIDE ME eye (.HideMe.cs)
+        new ConditionalElement(() => MsIsYouRow(r), MpEyeIcon(), MpMoveIcon(r)),   // You: HIDE ME eye (.HideMe.cs)
         new ConditionalElement(() => _mpState == MpState.Loading,
             new CellElement(new TextElement(() => MpRowProg(MpRowSlot(r)), Color: () => MpRowProgColor(MpRowSlot(r)),
                 Width: MsProgW, Align: TextAlign.Right, NoWrap: true) { Ellipsize = true }, Width: MsProgW),
@@ -195,9 +197,11 @@ internal sealed partial class MotionStudio
         CornerRadius = RoundRadius(MsIconW), PaddingX = 0f, PaddingY = 0f,
     };
 
-    // ── pin = move this copy to where you stand ───────────────────────────────────────────────────────────────────
+    // ── move = Place mode for this copy (MotionStudio.Place.cs) ───────────────────────────────────────────────────
     // House round icon button: Bubble r13 → Selectable{Bare}, Neutral composed on the TILE, hover lighter; the white flat
-    // pin glyph (pre-drawn 16 / 24 px) — or, for ~1 s after a move, the green check in the same cell.
+    // four-arrow glyph (pre-drawn 16 / 20 / 24 / 32 px, tools/icons/gen-move-icon.py). LIT (copy stands away from its
+    // anchor, or is the one in Place mode) = the accent wash bubble. For ~1 s after "To me" the green check shows instead.
+    // The click needs the button's rect (the popover opens beside the card) → OnClickWithRect.
     private bool MpPinHovered(int r)
     {
         var d = MpDancerAt(MpRowSlot(r));
@@ -205,36 +209,32 @@ internal sealed partial class MotionStudio
         return _mpPinHover[r];
     }
 
-    private HudElement MpPinIcon(int r) => new BubbleElement(new SelectableElement(new RowElement(new HudElement[]
+    private ColorRgba MpMoveFill(int r)
+    {
+        var d = MpDancerAt(MpRowSlot(r));
+        var b = MpPlacing(d) || MpPlaceLit(d) ? Over(Menu.MenuAccent with { A = 0.35f }, TileColor()) : MpTileDdFill();
+        return MpPinHovered(r) ? Over(TextColor() with { A = 0.08f }, b) : b;
+    }
+
+    private HudElement MpMoveIcon(int r) => new BubbleElement(new SelectableElement(new RowElement(new HudElement[]
         {
             new SpacerElement(0f, MsIconW),   // height strut
             new CellElement(new ConditionalElement(() => MpMoveFlashing(MpRowSlot(r)),
                 new RowElement(new HudElement[] { MsCheck(() => true) }, Gap: 0.01f, Justify: RowJustify.Center),
-                new RowElement(new HudElement[] { new ImageElement(MpPinPng, MpPinGlyph, MpPinGlyph) { Live = true } },
+                new RowElement(new HudElement[] { new ImageElement(MpMovePng, MpPinGlyph, MpPinGlyph) { Live = true } },
                     Gap: 0.01f, Justify: RowJustify.Center)), Width: MsIconW),
         }, Gap: 0.01f, Justify: RowJustify.Center),
-        OnClick: () => MpMoveCopyHere(MpRowSlot(r)))
+        OnClick: () => { })   // the work is in OnClickWithRect
     {
         Bare = true,
         OnHover = over => { _mpPinHover[r] = over; _mpPinHoverFor[r] = MpDancerAt(MpRowSlot(r)); },
+        OnClickWithRect = at => MpPlaceToggle(MpRowSlot(r), at),
     })
     {
-        FillColorFn = () => MpPinHovered(r) ? Over(TextColor() with { A = 0.08f }, MpTileDdFill()) : MpTileDdFill(),
+        FillColorFn = () => MpMoveFill(r),
         CornerRadius = RoundRadius(MsIconW), PaddingX = 0f, PaddingY = 0f,
     };
 
-    // Pin glyph: 16 canvas units × the live canvas→screen scale picks the pre-drawn 16 px or 24 px bitmap. Cached until
-    // the scale changes so the Live image gets the SAME array back (ImageElement.Live compares by reference).
+    // Card glyph size in canvas units (the move glyph + the HIDE ME eye, .HideMe.cs).
     private const int MpPinGlyph = 16;
-    private float _mpPinScale = -1f;
-    private byte[]? _mpPinPicked;
-
-    private byte[]? MpPinPng()
-    {
-        var fw = _services.Framework;
-        float scale = fw.CanvasWidth > 1 && fw.ScreenWidth > 0 ? (float)fw.ScreenWidth / fw.CanvasWidth : 1f;
-        if (scale == _mpPinScale && _mpPinPicked != null) return _mpPinPicked;
-        _mpPinScale = scale;
-        return _mpPinPicked = CachedPng(MpPinGlyph * scale <= 16.05f ? "pin-16.png" : "pin-24.png") ?? _mpPinPicked;
-    }
 }

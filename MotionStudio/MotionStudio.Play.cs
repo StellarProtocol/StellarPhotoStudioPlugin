@@ -210,6 +210,7 @@ internal sealed partial class MotionStudio
     // copies; MpRecycle forgets the uid, MpClothShutdown turns everything back on before the copies are recycled.
     private void MpStop()
     {
+        MpPlaceExit("Stop");   // the copies stay where they were placed (MotionStudio.Place.cs)
         if (MpGroupActive) MpStopGroup(reset: true);
     }
 
