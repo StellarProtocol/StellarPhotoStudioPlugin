@@ -115,6 +115,21 @@ public sealed partial class Plugin
         public ComboRow Row(PickerRow row, bool marked)
         {
             var t = Current;
+            // A summoned row (approved prototype ps-summon-player.html, fw 2.38 ComboRow extras): 20 px portrait, the name,
+            // a SUMMONED chip and a ✕ that sends them away. Built once per row and cached by PersonPicker, so the two
+            // delegates below are allocated once per summon, not per list open. The picture wins over the dot in the
+            // framework, so a posed summon shows no dot (the selected-row wash still marks the pick).
+            if (row.Kind == PersonKind.Summoned && row.Summon is ISummoned s)
+                return new ComboRow(Name(row))
+                {
+                    SearchKey = row.Name,
+                    Picture = s.Portrait,
+                    // Listed only once Ready, but the portrait may still be downloading then: pulse while it reads null.
+                    PictureLoading = true,
+                    PictureSize = 20,
+                    Tag = t.SummonedTag, TagColor = SummonTagColor,
+                    OnAction = () => _plugin.SendAwaySummon(s),
+                };
             return new ComboRow(row.Self ? t.You : Label(t, row, ""))
             {
                 SearchKey = row.Self ? t.You : row.Name,
@@ -123,12 +138,16 @@ public sealed partial class Plugin
             };
         }
 
-        // A summon: name + the SUMMONED tag (bold, the prototype's #9CC8FF) in place of the muted "· kind" word.
+        // The prototype's info-blue chip (#9CC8FF — Motion Studio's info tag); the plugin has no theme token for it.
+        private static readonly ColorRgba SummonTagColor = new(0x9c / 255f, 0xc8 / 255f, 1f);
+
+        private static string Name(PickerRow row) => row.Name.Length > 0 ? EscapePickerName(row.Name) : "—";
+
+        // name + a muted "· kind" (a summon in the closed pill: "· summoned" — the chip is a list-row element only).
         private static string Label(Tokens t, PickerRow row, string tail) =>
-            (row.Name.Length > 0 ? EscapePickerName(row.Name) : "—") + " "
-            + (row.Kind == PersonKind.Summoned
-                ? t.SummonedTag + (tail.Length > 0 ? t.MutedOpen + tail + "</color>" : "")
-                : t.MutedOpen + "· " + (row.Kind == PersonKind.Npc ? t.Npc : t.Player) + tail + "</color>");
+            Name(row) + " " + t.MutedOpen + "· "
+            + (row.Kind switch { PersonKind.Summoned => t.SummonedWord, PersonKind.Npc => t.Npc, _ => t.Player })
+            + tail + "</color>";
 
         private sealed class Tokens
         {
@@ -140,9 +159,9 @@ public sealed partial class Plugin
             {
                 You = you; Player = player; Npc = npc; Loading = loading; MetresFormat = metres; Muted = muted; Accent = accent;
                 SummonedWord = summoned;
-                // Upper-cased once per language (a no-op for th / ja / ko). Rich text: the framework's combo row has no tag
-                // chip or per-row picture slot for a game texture (see Plugin.Summon.cs header).
-                SummonedTag = "<b><size=85%><color=#9CC8FF>" + summoned.ToUpperInvariant() + "</color></size></b>";
+                // The ComboRow chip text (plain — the framework draws it bold in the tag colour). Upper-cased once per
+                // language (a no-op for th / ja / ko).
+                SummonedTag = summoned.ToUpperInvariant();
                 MutedOpen = ColorTag(muted);
             }
 

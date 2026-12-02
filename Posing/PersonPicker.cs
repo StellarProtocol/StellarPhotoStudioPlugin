@@ -17,6 +17,8 @@ internal sealed class PickerRow
     public int Metres { get; private set; } = -1;
     /// <summary>What the framework said about them — handed to the controller on a pick so it needs no new search.</summary>
     public PersonInfo? Info { get; private set; }
+    /// <summary>The summon behind a <see cref="PersonKind.Summoned"/> row (its portrait and ✕ send-away); null otherwise.</summary>
+    public ISummonedInfo? Summon { get; private set; }
 
     internal string? Caption, CaptionLoading;
     internal ComboRow? Combo, ComboMarked;
@@ -26,6 +28,14 @@ internal sealed class PickerRow
         Info = info;
         if (id == Id && name == Name && kind == Kind && self == Self && metres == Metres) return;
         Id = id; Name = name; Kind = kind; Self = self; Metres = metres;
+        ClearTexts();
+    }
+
+    /// <summary>The list row captures the summon (portrait + ✕), so a different summon object means new texts.</summary>
+    public void SetSummon(ISummonedInfo? summon)
+    {
+        if (ReferenceEquals(summon, Summon)) return;
+        Summon = summon;
         ClearTexts();
     }
 
@@ -45,7 +55,7 @@ internal interface IPersonPickerText
     /// <summary>The closed pill's caption: name · kind (· loading) — no distance, it would change every second.</summary>
     string Caption(PickerRow row, bool loading);
     /// <summary>A list row: label name · kind, search key = the plain name, "12 m" on the right, the accent dot when
-    /// <paramref name="marked"/>.</summary>
+    /// <paramref name="marked"/>; a summoned row: portrait, SUMMONED chip and a ✕ send-away instead.</summary>
     ComboRow Row(PickerRow row, bool marked);
 }
 
@@ -201,7 +211,11 @@ internal sealed class PersonPicker
         if (summoned != null)
             for (var i = 0; i < summoned.Count; i++)
                 if (summoned[i] is { State: SummonState.Ready } s)
-                    rows.Add(Row(s.Id, s.Name, PersonKind.Summoned, false, -1, null));
+                {
+                    var row = Row(s.Id, s.Name, PersonKind.Summoned, false, -1, null);
+                    row.SetSummon(s);
+                    rows.Add(row);
+                }
         _liveSelected = 0;
         for (var i = 0; i < rows.Count; i++)
             if (rows[i].Id == subject) { _liveSelected = i; break; }

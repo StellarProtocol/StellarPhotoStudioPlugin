@@ -15,12 +15,12 @@ namespace Stellar.PhotoStudio;
 //   • Once Ready the summon is listed by the person picker (Posing/PersonPicker.cs, after the nearby people) and
 //     selected. Every Pose control then works through IPosing.Select(summon.Id) — the controller opens the target at
 //     selection (PosingController.Select) so the free camera / freeze centre can find it (a summon has no game entity).
+//   • Listed row (fw 2.38 ComboRow extras, Plugin.PersonPicker.cs): 20 px portrait (ISummoned.Portrait), the name, a
+//     SUMMONED chip and a ✕ that sends that one away (SendAwaySummon).
 //   • Lifetime: SceneBound + the framework release them on scene end / zone change / logout / unload; Reset scene sends
-//     them away here (Plugin.Scene.cs). ISummons.Changed re-lists the pickers.
-// ⚠️ Prototype deviations forced by the framework (reported, not substituted): the combo row (fw ComboRow) has no game-
-// texture picture slot (Icon = 16 px PNG bytes only), no tag chip and no per-row ✕ — so a summoned row shows the name +
-// a bold "SUMMONED" rich-text tag, no 20 px avatar and no ✕ (send away = Reset scene). The header shows "N summoned"
-// only: a summon takes no photo-member slot (fw HasRoomFor → true) and no slot count is exposed.
+//     them all away here (Plugin.Scene.cs). ISummons.Changed re-lists the pickers.
+// ⚠️ Prototype deviation (reported, not substituted): the header shows "N summoned" only — a summon takes no photo-member
+// slot (fw HasRoomFor → true) and no slot count is exposed.
 //
 // Performance (Plugin-Performance-Rules §7): no per-frame work beyond a float clock add. The window's texts are rebuilt by
 // a 4 Hz tick ONLY while it is shown and only when what they show changed; search / summon results arrive as events.
@@ -96,6 +96,18 @@ public sealed partial class Plugin
     private void ReleaseSummons()
     {
         if (_services.Summons.Summoned.Count > 0) _services.Summons.ReleaseAll();
+    }
+
+    /// <summary>A summoned row's ✕ in the person list: its pose file off (like Reset scene: before the model goes), then
+    /// release it. Was it the selection → back to you (the free camera follows). The open list re-reads its rows right
+    /// after this returns, so the pickers are invalidated here, not left to ISummons.Changed.</summary>
+    private void SendAwaySummon(ISummoned summon)
+    {
+        var id = summon.Id;
+        MmdTakeOff(id.Value, reset: false);
+        summon.Release();
+        if (_posingCtl.Subject == id) _posingCtl.Select(_services.CombatSnapshot.LocalEntityId);
+        OnSummonsChanged();
     }
 
     /// <summary>From OnPosingChanged: a summon selected before its pose target stood (the camera could not find it yet)

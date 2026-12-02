@@ -17,6 +17,7 @@ public sealed class PersonPickerTests
         public ComboRow Row(PickerRow r, bool marked) => new(r.Self ? "You" : r.Name + " " + r.Metres + "m")
         {
             SearchKey = r.Self ? "You" : r.Name, Dot = marked ? new ColorRgba(0f, 1f, 0f, 1f) : null,
+            Tag = r.Summon?.Name,
         };
     }
 
@@ -187,5 +188,17 @@ public sealed class PersonPickerTests
         r.Picker.Invalidate();
         Assert.Equal(new[] { "You", "Celia 3m", "Mira 6m" }, r.Open());
         Assert.Equal(0, r.Picker.Selected());
+    }
+
+    // The summoned row hands its summon to the text (portrait + ✕ send-away); nearby rows never carry one.
+    [Fact]
+    public void Only_the_summoned_row_carries_its_summon()
+    {
+        var qeno = new Summon(SummonIds.FromSerial(1), 77, "Qeno", SummonState.Ready);
+        var r = new Rig();
+        r.Summons.Add(qeno);
+        var tagged = new List<string>();
+        foreach (var row in r.Picker.Rows()) tagged.Add(row.Tag ?? "-");
+        Assert.Equal(new[] { "-", "-", "-", "Qeno" }, tagged);
     }
 }
