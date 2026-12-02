@@ -20,6 +20,10 @@ internal sealed class ClipCurve
     public short Binding, Channel;   // binding 0 Translation, 1 Quaternion
     public double[] Src = Array.Empty<double>();
     public int Stride, Comp;         // value of key k = Src[k * Stride + Comp]
+    // Reduced curve (baked mouth, Vmd/MouthBake.cs): Src then holds ONLY the kept values (Src[k]; Stride / Comp unused) and
+    // Keep[k] is key k's grid index (ascending, ≥ 1 entry) → time Keep[k] / Fps, with PIECEWISE-LINEAR tangents (inTan = slope from the previous kept key, outTan = slope to the next)
+    // — Hermite with those tangents is exactly the straight line between keys. null = one key per grid frame (c.Keys).
+    public int[]? Keep;
 }
 
 internal sealed class ClipBone
@@ -89,10 +93,11 @@ internal static class ClipBlobWriter
                         BitConverter.TryWriteBytes(new Span<byte>(buf, cb, 2), cv.Binding);
                         BitConverter.TryWriteBytes(new Span<byte>(buf, cb + 2, 2), cv.Channel);
                     }
-                    if (c.Keys == 0) { SetArr(cb + 4, 0, 0); continue; }
-                    int ks = Alloc(c.Keys * KeySz);
-                    SetArr(cb + 4, ks, c.Keys);
-                    if (buf != null) WriteKeys(buf, ks, cv, c);
+                    int nk = cv.Keep?.Length ?? c.Keys;
+                    if (nk == 0) { SetArr(cb + 4, 0, 0); continue; }
+                    int ks = Alloc(nk * KeySz);
+                    SetArr(cb + 4, ks, nk);
+                    if (buf != null) { if (cv.Keep != null) WriteKeptKeys(buf, ks, cv, c); else WriteKeys(buf, ks, cv, c); }
                 }
             }
         }
@@ -137,6 +142,26 @@ internal static class ClipBlobWriter
             BitConverter.TryWriteBytes(new Span<byte>(buf, o + 4, 4), (float)tan);
             BitConverter.TryWriteBytes(new Span<byte>(buf, o + 8, 4), (float)tan);
             BitConverter.TryWriteBytes(new Span<byte>(buf, o + 12, 4), (float)(k / c.Fps));
+        }
+    }
+
+    // Reduced curve: keys at the kept grid indices, linear tangents (ClipCurve.Keep). A single key has zero tangents.
+    private static void WriteKeptKeys(byte[] buf, int at, ClipCurve cv, ClipSpec c)
+    {
+        var keep = cv.Keep!;
+        var src = cv.Src;
+        double V(int k) => src[k];
+        double Slope(int a, int b) => (V(b) - V(a)) / ((keep[b] - keep[a]) / c.Fps);
+        int n = keep.Length;
+        for (int k = 0; k < n; k++)
+        {
+            double tin = k > 0 ? Slope(k - 1, k) : n > 1 ? Slope(0, 1) : 0.0;
+            double tout = k < n - 1 ? Slope(k, k + 1) : tin;
+            int o = at + k * KeySz;
+            BitConverter.TryWriteBytes(new Span<byte>(buf, o, 4), (float)V(k));
+            BitConverter.TryWriteBytes(new Span<byte>(buf, o + 4, 4), (float)tin);
+            BitConverter.TryWriteBytes(new Span<byte>(buf, o + 8, 4), (float)tout);
+            BitConverter.TryWriteBytes(new Span<byte>(buf, o + 12, 4), (float)(keep[k] / c.Fps));
         }
     }
 }
