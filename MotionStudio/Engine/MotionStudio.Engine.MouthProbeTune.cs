@@ -8,33 +8,36 @@ namespace Stellar.PhotoStudio;
 
 // `mpmouth ishape` / `mpmouth shapes` (probe header: Engine.MouthProbe.cs) — live DEV tuning of the blended mouth's shape table
 // (Vmd/MouthShapes.cs). SESSION ONLY, never persisted (Rule 12: we tune here, the user approves a value, it is baked into
-// MouthShapes.IHaDefault / IOpenDefault). A change swaps the table + bumps MouthShapes.Version; every dancer's next face tick
+// MouthShapes.IHaDefault / ISmileDefault / IOpenDefault). A change swaps the table + bumps MouthShapes.Version; every dancer's next face tick
 // sees its bake is stale and re-bakes in the background while the current clip keeps playing — the "Open wider" path
 // (MouthPlay.cs). Same clip names, so nothing new loads.
 internal sealed partial class MotionStudio
 {
     private const double MmTuneMaxPct = 300;
 
-    // ishape                       → print the current い composition
-    // ishape <openPct> [haPct=100] → い = haPct/100·Δm_ha_05 + openPct/100·Δm_open_03, re-bake every active dancer
+    private const string MmIShapeUsage = "mpmouth ishape <openPct> [haPct] [smilePct]";
+
+    // ishape                                 → print the current い composition (+ the defaults)
+    // ishape <openPct> [haPct] [smilePct]    → い = haPct/100·Δm_ha_05 + smilePct/100·Δm_smile_01 + openPct/100·Δm_open_03,
+    //                                          re-bake every active dancer. An omitted arg keeps its CURRENT value.
     private void MmIShapeCmd(List<string> args)
     {
-        var (ha, open) = MouthShapes.ICoefs();
+        var (ha, open, smile) = MouthShapes.ICoefs();
         if (args.Count == 0)
         {
-            MmLine($"ishape open={MmPct(open)}% ha={MmPct(ha)}% (defaults open={MmPct(MouthShapes.IOpenDefault)}% " +
-                   $"ha={MmPct(MouthShapes.IHaDefault)}%) — usage: mpmouth ishape <openPct> [haPct=100]");
+            MmLine($"ishape open={MmPct(open)}% ha={MmPct(ha)}% smile={MmPct(smile)}% (defaults open={MmPct(MouthShapes.IOpenDefault)}% " +
+                   $"ha={MmPct(MouthShapes.IHaDefault)}% smile={MmPct(MouthShapes.ISmileDefault)}%) — usage: {MmIShapeUsage}");
             return;
         }
-        if (!MmTryPct(args[0], out var o) || (args.Count > 1 && !MmTryPct(args[1], out _)))
-        { MmLine($"ishape: percentages 0..{MmTuneMaxPct} expected — mpmouth ishape <openPct> [haPct=100]"); return; }
-        double h = 100;
-        if (args.Count > 1) MmTryPct(args[1], out h);
-        MouthShapes.SetI(h / 100.0, o / 100.0);
+        double o = 0, h = ha * 100, s = smile * 100;
+        if (args.Count > 3 || !MmTryPct(args[0], out o) || (args.Count > 1 && !MmTryPct(args[1], out h))
+            || (args.Count > 2 && !MmTryPct(args[2], out s)))
+        { MmLine($"ishape: 1..3 percentages 0..{MmTuneMaxPct} expected — {MmIShapeUsage}"); return; }
+        MouthShapes.SetI(h / 100.0, o / 100.0, s / 100.0);
         int n = 0;
         for (int i = 0; i <= _mpCopyCount; i++)
             if (_mpDancers[i] is { Face: { Mouth: { Off: false, HasMouth: true } } }) n++;
-        MmLine($"ishape open={MmPct(o / 100.0)}% ha={MmPct(h / 100.0)}% → rebaking {n}");
+        MmLine($"ishape open={MmPct(o / 100.0)}% ha={MmPct(h / 100.0)}% smile={MmPct(s / 100.0)}% → rebaking {n}");
     }
 
     // shapes → the whole table, one line per shape.

@@ -118,7 +118,7 @@ internal sealed partial class MotionStudio
             case "shapes": MmShapesCmd(); break;                      // Engine.MouthProbeTune.cs
             default:
                 MmLine("usage: mpmouth uid | rig [extraBoneNames…] | clips | ctrl | state | play <clip> [layer=6] [w=1] [t=1] [fade=0.05] [newhash] " +
-                       "| blend <a> <b> <wa> <wb> [layer=6] [fade=0.05] | stop | ishape [<openPct> [haPct=100]] | shapes" +
+                       "| blend <a> <b> <wa> <wb> [layer=6] [fade=0.05] | stop | ishape [<openPct> [haPct] [smilePct]] | shapes" +
                        "   — target: me (default) | copyN. Clip = short (m_open_03), def, or a full as_… name");
                 break;
         }

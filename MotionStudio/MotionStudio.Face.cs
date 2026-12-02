@@ -20,7 +20,7 @@ namespace Stellar.PhotoStudio;
 //   has a brow base state, browBaseState_) — + blink back to what it was — on Stop / let-go (walk away, pick, ✕) /
 //   Remove / logout / dispose / Face OFF. A layer the motion keys nothing on is never sent (the game keeps it).
 // MOUTH (12-02): the BLENDED mouth (MouthBake.cs / MouthPlay.cs — all mouth channels mixed into one baked head clip, い =
-//   m_ha_05 + 0.3 × m_open_03) replaces this file's mouth layer whenever it is ready; the strongest-clip mouth below is the
+//   m_ha_05 + m_smile_01, Vmd/MouthShapes.cs) replaces this file's mouth layer whenever it is ready; the strongest-clip mouth below is the
 //   interim (until the bake is ready) and the fallback (no ECS head comp, bake / play failure).
 //
 // Blend: the head controller has ONE manual state per layer (manualStates_[5]) — two clips on one layer can't blend.
