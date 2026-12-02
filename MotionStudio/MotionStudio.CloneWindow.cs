@@ -10,7 +10,8 @@ namespace Stellar.PhotoStudio;
 // Motion Studio and in front (WindowCenterer.OpenCentred, house rule):
 //   ToolHeader   40 px accent tile + pre-drawn "clone" glyph (tools/icons/gen-motionstudio-icons.py), "Clone player", status
 //   SEARCH       "name or UID · only you see the copy": text input (Enter searches) + Primary "Search" pill (84 px;
-//                recessed "Wait N s" while the game's search cooldown runs, recessed while a search is out)
+//                recessed "Wait N s" while the game's name-search cooldown runs, which a UID skips; recessed while a search
+//                is out)
 //   MATCHES      "names can repeat: check UID": 40 px rows (bold name over muted "UID <showId> · <class> · Lv <n>") +
 //                72 px "Add" (Primary on every row) — MotionStudio.CloneRows.cs. 5 rows of height, scrolls
 //                past 5; an empty / searching / nothing-found message fills the same height.
@@ -90,8 +91,17 @@ internal sealed partial class MotionStudio
     // The rows: the last search's matches once Found (the same list instance until the next search — no allocation).
     private IReadOnlyList<SummonMatch> MpcMatches => _mpcSearch is { State: SummonSearchState.Found } s ? s.Matches : MpcNoMatches;
 
-    // SearchCooldown = the game's shared friend-search cooldown (no game read, fine per frame).
-    private bool MpcCanSearch => _mpcSearch is not { State: SummonSearchState.Searching } && _services.Summons.SearchCooldown <= 0f;
+    // SearchCooldown = the game's shared friend-search cooldown (no game read, fine per frame). A UID skips it (the fw looks
+    // it up directly — SummonQuery.cs); _mpcQueryUid is cached per text change.
+    private bool _mpcQueryUid;
+    private bool MpcCanSearch => _mpcSearch is not { State: SummonSearchState.Searching } &&
+                                 (_mpcQueryUid || _services.Summons.SearchCooldown <= 0f);
+
+    private void MpcSetQuery(string? s)
+    {
+        _mpcQuery = s ?? "";
+        _mpcQueryUid = SummonQuery.IsUid(_mpcQuery);
+    }
     private bool MpcCanAdd => _mpcAdd == null && !MpMonBusy && MpStageUsed < MpMaxCopies && _mpState != MpState.Loading &&
                               MpInWorld() && _services.Summons.IsAvailable;
 
@@ -263,8 +273,8 @@ internal sealed partial class MotionStudio
         SectionPanel(() => L("ms.clone.search"), () => L("ms.clone.searchHint"),
             new RowElement(new HudElement[]
             {
-                new CellElement(new InputElement(() => _mpcQuery, s => { _mpcQuery = s ?? ""; MpcSearch(); }, MpcInputW,
-                    s => _mpcQuery = s ?? "") { SingleLine = true, AutoFocus = true }, Width: MpcInputW),
+                new CellElement(new InputElement(() => _mpcQuery, s => { MpcSetQuery(s); MpcSearch(); }, MpcInputW,
+                    MpcSetQuery) { SingleLine = true, AutoFocus = true }, Width: MpcInputW),
                 new CellElement(new ConditionalElement(() => MpcCanSearch,
                     MpcTightPill(() => L("ms.clone.searchBtn"), PrimaryFill, PrimaryText, MpcSearch, MpcSearchW),
                     MpcTightRecessed(() => _mpcWaitN > 0 ? _mpcWaitLabel : L("ms.clone.searchBtn"), PanelColor, MpcSearchW)),

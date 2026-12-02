@@ -11,7 +11,7 @@ namespace Stellar.PhotoStudio;
 //                not in the icons/<size>/ index; a second EmbeddedResource of the same file is NETSDK1022), "Summon player",
 //                status "N summoned" (or the latest note: Summoning… / Summoned <name> / … is here already / failed)
 //   SEARCH       "name or UID · only you see them": input (Enter searches) + Primary "Search" (84 px; recessed "Wait N s"
-//                during the game's search cooldown, recessed while a search is out)
+//                during the game's name-search cooldown, which a UID skips; recessed while a search is out)
 //   MATCHES      "names can repeat: check UID": 44 px tiles — 36 px rounded portrait (ISummonSearch.Portrait, a pulsing
 //                tile while it loads) · bold name over muted "UID · class · Lv" · 84 px "Summon" (Primary on every
 //                row; recessed "…" on the row being summoned, recessed elsewhere meanwhile). 5 rows high, scrolls past 5; an
@@ -145,8 +145,8 @@ public sealed partial class Plugin
         {
             new RowElement(new HudElement[]
             {
-                new CellElement(new InputElement(() => _sumQuery, s => { _sumQuery = s ?? ""; SumSearch(); }, SumInputW,
-                    s => _sumQuery = s ?? "") { SingleLine = true, AutoFocus = true }, Width: SumInputW),
+                new CellElement(new InputElement(() => _sumQuery, s => { SetSumQuery(s); SumSearch(); }, SumInputW,
+                    SetSumQuery) { SingleLine = true, AutoFocus = true }, Width: SumInputW),
                 new CellElement(Pill(PillKind.Primary, () => SumCanSearch ? T("pz.sum.searchBtn") : _sumWaitLabel, SumSearch,
                     SumPillW - 2f * PillPadX, () => SumCanSearch), Width: SumPillW),
             }, Gap: RowGap),

@@ -59,7 +59,16 @@ public sealed partial class Plugin
     private IReadOnlyList<SummonMatch> SumMatches =>
         _sumSearch is { State: SummonSearchState.Found } s ? s.Matches : NoMatches;
 
-    private bool SumCanSearch => _sumFind != SumFind.Searching && _services.Summons.SearchCooldown <= 0f && InWorld();
+    // A UID skips the game's name-search cooldown (the fw looks it up directly — SummonQuery.cs); _sumQueryUid is cached
+    // per text change so this per-frame check stays a field read.
+    private bool _sumQueryUid;
+    private bool SumCanSearch => _sumFind != SumFind.Searching && (_sumQueryUid || _services.Summons.SearchCooldown <= 0f) && InWorld();
+
+    private void SetSumQuery(string? s)
+    {
+        _sumQuery = s ?? "";
+        _sumQueryUid = SummonQuery.IsUid(_sumQuery);
+    }
     private bool SumCanSummon => _sumPending == null && _services.Summons.IsAvailable;
 
     private void StartSummons()
