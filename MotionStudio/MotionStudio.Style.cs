@@ -39,9 +39,12 @@ internal sealed partial class MotionStudio
     private ColorRgba TileColor()    => Over(Menu.MenuText with { A = TileTextMix }, PanelColor());
     private ColorRgba NeutralFill()  => Over(Menu.MenuMuted with { A = NeutralMix }, PanelColor());
     private ColorRgba PrimaryFill()  => Menu.MenuAccent;
-    private ColorRgba PrimaryText()  => EnsureContrast(White, PrimaryFill(), PillMinContrast);
+    // House rule R7: white labels on SOLID fills (Primary, Danger) only need 3:1; 4.5:1 is for tinted fills. At 4.5 a mid
+    // accent (pink theme, white ≈ 3.3:1) pushed every Primary label to near-black (user report 2026-12-02).
+    private const float SolidMinContrast = 3f;
+    private ColorRgba PrimaryText()  => EnsureContrast(White, PrimaryFill(), SolidMinContrast);
     private ColorRgba NeutralText()  => EnsureContrast(TextColor(), NeutralFill(), PillMinContrast);
-    private ColorRgba DangerText()   => EnsureContrast(White, Over(DangerFill, PanelColor()), PillMinContrast);
+    private ColorRgba DangerText()   => EnsureContrast(White, Over(DangerFill, PanelColor()), SolidMinContrast);
 
     // Nudges fg toward white (dark bg) or black (light bg) in 15% steps until it reaches minRatio against the opaque bg
     // (ChatTools Plugin.Tabs.cs). Pure struct math — no allocation on the per-refresh colour funcs.
