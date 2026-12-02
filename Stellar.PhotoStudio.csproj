@@ -16,11 +16,14 @@
     <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
   </PropertyGroup>
   <ItemGroup>
-    <!-- Framework 2.37.0 from nuget.org (IPersonVisibility for Hide › Specific people; 2.36.0 ComboBoxElement, IEmotes.All). All three pinned together so
-         no older transitive Abstractions can shadow it. -->
-    <PackageReference Include="Stellar.Abstractions"       Version="2.37.0" />
-    <PackageReference Include="Stellar.PluginContracts"    Version="2.37.0" />
-    <PackageReference Include="Stellar.Plugin.InteropRefs" Version="2.37.0" />
+    <!-- Framework 2.38.0 (ISummons for the Pose section's "Summon player"; 2.37.0 IPersonVisibility, 2.36.0 ComboBoxElement,
+         IEmotes.All). All three pinned together so no older transitive Abstractions can shadow it.
+         ⚠️ PRE-RELEASE: "2.38.0-local.summons.1" is the framework worktree packed into Mod\local-nuget-feed (restore with
+         -p:RestoreAdditionalProjectSources=<Mod>\local-nuget-feed). Switch all three (and tests\…Tests.csproj) to the published
+         "2.38.0" before release. -->
+    <PackageReference Include="Stellar.Abstractions"       Version="2.38.0-local.summons.1" />
+    <PackageReference Include="Stellar.PluginContracts"    Version="2.38.0-local.summons.1" />
+    <PackageReference Include="Stellar.Plugin.InteropRefs" Version="2.38.0-local.summons.1" />
   </ItemGroup>
 
   <ItemGroup>
