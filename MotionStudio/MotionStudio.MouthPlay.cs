@@ -12,7 +12,8 @@ namespace Stellar.PhotoStudio;
 // time) over the track length, so Timing / pause / seek / loop need no re-bake. While the baked mouth plays, the old route
 // sends NOTHING on the mouth layer (MpFaceApply skips layer 3 — manual Mouth 3 IS head ECS layer 6); eyes / brows unchanged.
 // Before the first bake is ready (and after a part change, until that part's bake is ready) the old route drives the mouth;
-// an "Open wider" change keeps the current baked clip playing until its re-bake is ready (same track → still valid).
+// an "Open wider" change (or a dev `mpmouth ishape` shape swap) keeps the current baked clip playing until its re-bake is
+// ready (same track → still valid).
 // Head uid: ECSAnimHeadComp.controller_ → ECSAnimHeadController.ecsUID_ (raw, VirtualQuery-guarded reads; offsets by field
 // name once), re-checked at 1 Hz from the engine poll; a changed uid (model reload) releases the face, which re-attaches
 // on the next tick with the new head. Fallback to the strongest-clip mouth (one `[MpMouth] fallback <dancer>: <why>` line):
@@ -54,7 +55,8 @@ internal sealed partial class MotionStudio
         if (!ReferenceEquals(m.KeysTrack, tr)) { m.KeysTrack = tr; m.HasMouth = MouthShapes.AnyUsed(tr); }
         if (!m.HasMouth) { MpMouthStopLayer(m); return false; }   // a part without mouth keys: our layer off (no-op when idle)
         var want = m.Want ?? m.Bake;
-        if (want == null || !ReferenceEquals(want.Track, tr) || want.Pct != pct) MpMouthSetWant(f, m, tr, pct);   // cold: on change
+        if (want == null || !ReferenceEquals(want.Track, tr) || want.Pct != pct || want.Ver != MouthShapes.Version)
+            MpMouthSetWant(f, m, tr, pct);   // cold: on change (Open wider / part / `mpmouth ishape` shape-table swap)
         if (m.Want is { } nw)
         {
             if (nw.State == 2)

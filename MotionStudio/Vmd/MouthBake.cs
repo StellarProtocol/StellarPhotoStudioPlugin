@@ -13,6 +13,7 @@ internal sealed class MouthBakeInput
     public IReadOnlyDictionary<string, RigBone>? Rig;               // hash hex (Convert.ToHexString) → refPose fallback
     public byte[] Hash = new byte[16];                              // the new clip's Hash128 (unique per bake)
     public uint Flags;                                              // AnimationClipBlob.flags (runtime: a shape clip's, root motion off)
+    public (string Clip, double Coef)[][] Parts = MouthShapes.Parts;   // shape table snapshot (`mpmouth ishape` swaps the live one)
     public double Fps = 30.0;                                       // one key per track frame at this rate (time base only)
     public double Tol = 1e-5;                                       // key reduction tolerance (m for T; unit-quaternion components)
 }
@@ -65,7 +66,7 @@ internal static class MouthBake
         {
             if (w[s] == null) continue;
             var list = new List<(HeadClip, double)>();
-            foreach (var (clip, coef) in MouthShapes.Parts[s])
+            foreach (var (clip, coef) in inp.Parts[s])
                 if (inp.Clips.TryGetValue(clip, out var hc)) list.Add((hc, coef)); else dropped.Add(MouthShapes.Names[s] + ":" + clip);
             if (list.Count == 0) { w[s] = null; continue; }
             parts[s] = list;

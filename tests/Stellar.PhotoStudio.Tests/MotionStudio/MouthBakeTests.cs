@@ -94,13 +94,28 @@ public sealed class MouthBakeTests
     }
 
     [Fact]
-    public void I_is_ha05_plus_30_percent_of_open03()
+    public void I_is_ha05_plus_10_percent_of_open03()
     {
+        Assert.Equal(0.10, MouthShapes.IOpenDefault);   // 0.3 read too tall in a song (user 12-02)
+        Assert.Equal(1.0, MouthShapes.IHaDefault);
         var r = MouthBake.Bake(Input(Track(2, (VmdFace.I, new[] { 1f, 0.5f }))))!;
         Assert.Equal(1.0, At(r, 1, 0, 0, 0), 5);
-        Assert.Equal(-0.3, At(r, 1, 0, 1, 0), 5);
+        Assert.Equal(-0.1, At(r, 1, 0, 1, 0), 5);
         Assert.Equal(0.5, At(r, 1, 0, 0, 1), 5);
-        Assert.Equal(-0.15, At(r, 1, 0, 1, 1), 5);
+        Assert.Equal(-0.05, At(r, 1, 0, 1, 1), 5);
+    }
+
+    [Fact]
+    public void I_composition_follows_the_input_parts_snapshot()
+    {
+        // `mpmouth ishape 40 80` — a bake uses the table it was handed, not the live static (never mutated here: tests run in parallel).
+        var parts = ((string Clip, double Coef)[][])MouthShapes.Parts.Clone();
+        parts[MouthShapes.I] = MouthShapes.IParts(0.8, 0.4);
+        var inp = Input(Track(1, (VmdFace.I, new[] { 1f })));
+        inp.Parts = parts;
+        var r = MouthBake.Bake(inp)!;
+        Assert.Equal(0.8, At(r, 1, 0, 0, 0), 5);
+        Assert.Equal(-0.4, At(r, 1, 0, 1, 0), 5);
     }
 
     [Fact]
@@ -144,7 +159,7 @@ public sealed class MouthBakeTests
         inp.Clips = clips;
         var r = MouthBake.Bake(inp)!;
         Assert.Contains("i:m_ha_05", r.Dropped);
-        Assert.Equal(-0.3, At(r, 1, 0, 1, 0), 5);   // the remaining 0.3 × あ part
+        Assert.Equal(-MouthShapes.IOpenDefault, At(r, 1, 0, 1, 0), 5);   // the remaining open_03 part
         Assert.Null(MouthBake.Bake(new MouthBakeInput { Track = Track(2, (VmdFace.A, new[] { 1f, 1f })) }));   // no clip at all
     }
 
@@ -222,7 +237,7 @@ public sealed class MouthBakeTests
             double end = clips[vow[v]].At(bone.Curve(0, 0)!, 0.25);
             double coef = 1;
             expect += ch[v].Item2[fr] * coef * end;
-            if (v == 1) expect += ch[v].Item2[fr] * 0.3 * clips["m_open_03"].At(clips["m_open_03"].Find(Hex(10))!.Curve(0, 0)!, 0.25);
+            if (v == 1) expect += ch[v].Item2[fr] * MouthShapes.IOpenDefault * clips["m_open_03"].At(clips["m_open_03"].Find(Hex(10))!.Curve(0, 0)!, 0.25);
         }
         Assert.Equal(expect, c.At(c.Find(Hex(10))!.Curve(0, 0)!, fr / 30.0), 4);
     }

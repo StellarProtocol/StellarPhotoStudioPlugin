@@ -11,7 +11,7 @@ namespace Stellar.PhotoStudio;
 // Motion Studio — BLENDED MOUTH, the bake side (user-approved 2026-12-02; the per-frame play is MotionStudio.MouthPlay.cs,
 // the math Vmd/MouthBake.cs). Route proven by the `mpmouth` probe (Face-Expression-Animation.md "Probe results"): the head is
 // its own ECS model, its mouth = Override layer 6, and a clip we bake from Σ weight·(shape − base) renders the in-between
-// mouth. One baked clip per (face track, mouth file "Open wider", mouth prefix, base prefix) — shared by every dancer with
+// mouth. One baked clip per (face track, mouth file "Open wider", mouth prefix, base prefix, shape-table version) — shared by every dancer with
 // that face type and file; the Timing shift is NOT part of it (applied in the play time).
 //
 // Life of a bake (MpMouthBake.State):
@@ -44,6 +44,8 @@ internal sealed partial class MotionStudio
         public Task<MouthBakeResult?>? Job;
         public ApClip? Clip;
         public int Frames, Users, Seq;
+        public int Ver;                                     // MouthShapes.Version it was made under (`mpmouth ishape`)
+        public (string Clip, double Coef)[][] Parts = null!;   // …and that table (a bake never sees a later swap)
         public string Why = "";
     }
 
@@ -54,15 +56,15 @@ internal sealed partial class MotionStudio
     private MpMouthBake MpMouthGet(VmdFaceTrack tr, int pct, string mouthPfx, string basePfx, uint headUid, string who)
     {
         foreach (var b in _mpMouthBakes)
-            if (ReferenceEquals(b.Track, tr) && b.Pct == pct && b.MouthPfx == mouthPfx && b.BasePfx == basePfx && b.State != 3) return b;
+            if (ReferenceEquals(b.Track, tr) && b.Pct == pct && b.Ver == MouthShapes.Version && b.MouthPfx == mouthPfx && b.BasePfx == basePfx && b.State != 3) return b;
         var nb = new MpMouthBake { Track = tr, Pct = pct, MouthPfx = mouthPfx, BasePfx = basePfx, RigUid = headUid, Who = who,
-                                   Started = MpNow, Seq = ++_mpMouthSeq };
+                                   Started = MpNow, Seq = ++_mpMouthSeq, Ver = MouthShapes.Version, Parts = MouthShapes.Parts };
         _mpMouthBakes.Add(nb);
         var api = MpFaceHoldApi();
         if (api == null) { MpMouthFail(nb, "clip API unavailable"); return nb; }
         var used = MouthShapes.Used(tr);
         for (int s = 0; s < used.Length; s++)
-            if (used[s]) foreach (var (clip, _) in MouthShapes.Parts[s]) nb.Full[clip] = mouthPfx + clip;
+            if (used[s]) foreach (var (clip, _) in nb.Parts[s]) nb.Full[clip] = mouthPfx + clip;
         nb.Full["def"] = basePfx + "def";
         foreach (var name in nb.Full.Values) MpFaceHoldStart(api, name, nb.Started);
         return nb;
@@ -126,15 +128,17 @@ internal sealed partial class MotionStudio
         try { rig = b.RigUid != 0 ? ApRigBlobCopyUid(b.RigUid) : null; } catch { rig = null; }   // refPose fallback only
         uint flags = 0;
         foreach (var bb in bytes.Values) { flags = BitConverter.ToUInt32(bb, 0x38) & MpMouthFlagsKeep; break; }
-        var hash = MD5.HashData(Encoding.UTF8.GetBytes($"mpmouth-bake|{b.Seq}|{b.Pct}|{b.MouthPfx}|{b.BasePfx}|{b.Track.Start}|{b.Track.Frames}"));
+        var hash = MD5.HashData(Encoding.UTF8.GetBytes($"mpmouth-bake|{b.Seq}|{b.Ver}|{b.Pct}|{b.MouthPfx}|{b.BasePfx}|{b.Track.Start}|{b.Track.Frames}"));
         var tr = b.Track;
         int pct = b.Pct;
+        var parts = b.Parts;
         b.State = 1;
-        b.Job = Task.Run(() => MpMouthBakeJob(tr, pct, bytes, def, rig, flags, hash));
+        b.Job = Task.Run(() => MpMouthBakeJob(tr, pct, parts, bytes, def, rig, flags, hash));
     }
 
     // Background thread: managed data only (no game calls, no logging).
-    private static MouthBakeResult? MpMouthBakeJob(VmdFaceTrack tr, int pct, Dictionary<string, byte[]> bytes, byte[]? def,
+    private static MouthBakeResult? MpMouthBakeJob(VmdFaceTrack tr, int pct, (string Clip, double Coef)[][] parts,
+        Dictionary<string, byte[]> bytes, byte[]? def,
         byte[]? rigBytes, uint flags, byte[] hash)
     {
         var clips = new Dictionary<string, HeadClip>(StringComparer.Ordinal);
@@ -152,7 +156,7 @@ internal sealed partial class MotionStudio
         }
         return MouthBake.Bake(new MouthBakeInput
         {
-            Track = tr, Pct = pct, Clips = clips, Def = def == null ? null : HeadClip.Parse(def), Rig = rig, Hash = hash, Flags = flags,
+            Track = tr, Pct = pct, Parts = parts, Clips = clips, Def = def == null ? null : HeadClip.Parse(def), Rig = rig, Hash = hash, Flags = flags,
         });
     }
 
