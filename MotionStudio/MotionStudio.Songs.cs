@@ -59,6 +59,10 @@ internal sealed partial class MotionStudio
     private void MsSelectSong(MsSong? s)
     {
         bool changed = !ReferenceEquals(s, _msSong);
+        // Another song picked while a saved line-up is being rebuilt: that rebuild stops (.SongRestore.cs). Same folder (a
+        // Refresh hands back a new MsSong object) keeps it.
+        if (_msRestore != null && (s == null || !s.Folder.Dir.Equals(_msRestore.Song.Folder.Dir, StringComparison.OrdinalIgnoreCase)))
+            MsRestoreCancel("another song picked");
         _msSong = s;
         MsApplySongPrefs();
         if (changed && s != null && !(_cfg.Get<string>(MsSongKey, "") ?? "").Equals(s.Name, StringComparison.Ordinal))

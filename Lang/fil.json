@@ -550,6 +550,7 @@
   "ms.err.copy": "Hindi makagawa ng kopya · subukan ulit",
   "ms.err.noMoreCopies": "Ayaw gumawa ng laro ng isa pang kopya ngayon · mag-alis ng isa at subukan ulit",
   "ms.err.move": "Hindi mailipat ang {0} · subukan ulit",
+  "ms.err.couldntLoad": "Hindi ma-load si {0}",
   "ms.moved": "Inilipat ang {0} sa puwesto mo",
   "ms.prog.waiting": "naghihintay",
   "ms.prog.ready": "handa",

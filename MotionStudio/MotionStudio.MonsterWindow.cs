@@ -112,6 +112,7 @@ internal sealed partial class MotionStudio
     // The job's answers (.Monster.cs).
     private void MpmAdded(MpmBody b, int slot)
     {
+        MsRestoreDone(b, slot);   // a saved song re-making this monster (.SongRestore.cs)
         _mpmDoneFor = b.ModelId;
         _mpmDoneName = b.Name;
         _mpmDoneSlot = slot;
@@ -121,9 +122,9 @@ internal sealed partial class MotionStudio
     }
 
     // classic = a non-ECS model ("can't be animated"), else no arms or legs.
-    private void MpmCantDance(MpmBody b, bool classic = false) { _mpmCantFor = b.ModelId; _mpmCantClassic = classic; MpmUiTick(); }
+    private void MpmCantDance(MpmBody b, bool classic = false) { _mpmCantFor = b.ModelId; _mpmCantClassic = classic; MpmUiTick(); MsRestoreDone(b, -1); }
 
-    private void MpmFailed(MpmBody b) { _mpmFailFor = b.ModelId; MpmUiTick(); }
+    private void MpmFailed(MpmBody b) { _mpmFailFor = b.ModelId; MpmUiTick(); MsRestoreDone(b, -1); }   // .SongRestore.cs
 
     private void MpmSetQuery(string? s)
     {

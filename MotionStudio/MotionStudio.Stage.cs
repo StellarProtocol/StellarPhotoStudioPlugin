@@ -48,6 +48,8 @@ internal sealed partial class MotionStudio
         public bool Laid;              // its first PlayClip (SetAnimatorLayerData + fade-in) was sent
         public bool ActCleared;        // the game's action/emote was cleared off it this group (MotionStudio.ActionClear.cs)
         public bool IsMonster;         // an Add monster dancer (no game emotes → never cleared)
+        public string SrcCharId = "";  // Clone player: the charId it was fetched by (Save setup "source", .SongRestore.cs)
+        public int SrcModelId;         // Add monster: the body ModelID it was made from (same use)
         public float LastNorm = -1f;   // last normTime sent (skip unchanged)
         public MpFace? Face;           // face driven (MotionStudio.Face.cs); null = normal game face
         public bool FaceTried;         // attach attempted this group (a failure isn't retried every tick)
@@ -137,6 +139,7 @@ internal sealed partial class MotionStudio
     private void MpRemoveAllCopies()
     {
         if (!MpCanRemoveCopies) return;
+        MsRestoreCancel("Clear");         // a saved line-up still being rebuilt (.SongRestore.cs)
         MpCloneCancel("Remove copies");   // a Clone player add in flight would land a moment later otherwise
         if (MpMonBusy) MpMonClear("Remove copies");   // so would an Add monster / mpmon add (.Monster.cs)
         for (int i = _mpCopyCount; i >= 1; i--) MpRemoveCopyAt(i);

@@ -550,6 +550,7 @@
   "ms.err.copy": "Couldn't make a copy · try again",
   "ms.err.noMoreCopies": "The game won't make another copy right now · remove one and try again",
   "ms.err.move": "Couldn't move {0} · try again",
+  "ms.err.couldntLoad": "Couldn't load {0}",
   "ms.moved": "Moved {0} to your spot",
   "ms.prog.waiting": "waiting",
   "ms.prog.ready": "ready",

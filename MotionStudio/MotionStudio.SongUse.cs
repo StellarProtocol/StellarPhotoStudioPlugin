@@ -16,6 +16,7 @@ namespace Stellar.PhotoStudio;
 //   - camera + music: picked and switched on/off as planned (automatic: on when the song has one, off when it has none).
 // The result is STRUCTURED (MsUseResult) — the window localizes "You, Copy 1 and Copy 2 got a dance · lip added to all
 // three" from it. Save setup writes the stage by position into song.json "setup" at once (overwrite, no confirm).
+// A setup saved WITH sources (who each dancer is + where) is rebuilt as that line-up instead: MotionStudio.SongRestore.cs.
 internal sealed partial class MotionStudio
 {
     private enum MsUseError { None, NoSong, Scanning, NothingToUse }
@@ -77,31 +78,35 @@ internal sealed partial class MotionStudio
         foreach (int i in plan.UnusedFaces) res.UnusedFaces.Add(src[i].Name);
 
         MsSelectSong(s);
+        MsRestoreCancel("Use this song");   // a line-up still being rebuilt (.SongRestore.cs)
         if (_mpState == MpState.Loading) MpCancel();
         _mpErr = "";
-        while (1 + _mpCopyCount < plan.Dancers.Count && MpCanAddCopy)
+        if (setup && s.Doc.Setup!.HasSources)
         {
-            int before = _mpCopyCount;
-            MpAddCopy();   // where you stand (CloneModelForPhoto); loads over the next ticks
-            if (_mpCopyCount == before) break;
-            res.CopiesAdded++;
+            // Saved WITH sources: the line-up itself is rebuilt — who + where — one add at a time (.SongRestore.cs).
+            MsRestoreStart(s, src, plan, res);
         }
-        int n = Math.Min(plan.Dancers.Count, 1 + _mpCopyCount);
-        res.CopiesShort = plan.Dancers.Count - n;
-        res.Positions = n;
-        for (int k = 0; k < n; k++)
+        else
         {
-            var pd = plan.Dancers[k];
-            var d = _mpDancers[k]!;
-            MsSetDance(k, pd.Dance >= 0 ? src[pd.Dance] : null);
-            if (d.Motion != null) res.DanceSlots.Add(k);
-            d.Layers.Clear();
-            foreach (int li in pd.Layers)
-                if (d.Layers.Count < MsMaxLayers && _mpFiles.Contains(src[li]) && src[li].Kind != VmdKind.Camera) d.Layers.Add(src[li]);
-            if (d.Layers.Count > 0) res.LayeredSlots++;
-            MsDancerFilesChanged(d);
+            while (1 + _mpCopyCount < plan.Dancers.Count && MpCanAddCopy)
+            {
+                int before = _mpCopyCount;
+                MpAddCopy();   // where you stand (CloneModelForPhoto); loads over the next ticks
+                if (_mpCopyCount == before) break;
+                res.CopiesAdded++;
+            }
+            int n = Math.Min(plan.Dancers.Count, 1 + _mpCopyCount);
+            res.CopiesShort = plan.Dancers.Count - n;
+            res.Positions = n;
+            for (int k = 0; k < n; k++)
+            {
+                MsApplyPlanned(k, plan.Dancers[k], src);
+                var d = _mpDancers[k]!;
+                if (d.Motion != null) res.DanceSlots.Add(k);
+                if (d.Layers.Count > 0) res.LayeredSlots++;
+            }
         }
-        res.LayerOnAll = !plan.FromSetup && plan.FaceFiles == 1 && n > 0 && res.LayeredSlots == n;
+        res.LayerOnAll = !plan.FromSetup && plan.FaceFiles == 1 && res.Positions > 0 && res.LayeredSlots == res.Positions;
 
         // Camera
         int ci = plan.Camera >= 0 ? MpCamIndexOfPath(src[plan.Camera].Path) : -1;
@@ -136,18 +141,27 @@ internal sealed partial class MotionStudio
         MpStatusDirty();
     }
 
-    /// <summary>"Save setup": the stage by position (dance + layers), the camera file + on/off, the music file + on/off →
+    /// <summary>"Save setup": the stage by position (dance + layers + who / where, .SongRestore.cs), the camera file + on/off, the music file + on/off →
     /// the selected song's song.json "setup", written at once. false = no song / its song.json is read-only.</summary>
     private bool MsSaveSetup()
     {
         var s = _msSong;
         if (s == null || s.Doc.ReadOnly) return false;
         var setup = new SongSetup();
+        // Who + where (.SongRestore.cs): each dancer's source, and its place relative to YOUR spot + facing right now.
+        bool haveYou = MpPlayerSpot(out var yp, out var yr, out _);
+        var you = new V3(yp.x, yp.y, yp.z);
+        double youYaw = haveYou ? MpYawDeg(yr) : 0;
         for (int i = 0; i <= _mpCopyCount; i++)
         {
             var d = _mpDancers[i];
             var sd = new SongSetupDancer { Dance = d?.Motion == null ? null : MsRef(s, d.Motion) };
-            if (d != null) foreach (var l in d.Layers) sd.Layers.Add(MsRef(s, l));
+            if (d != null)
+            {
+                foreach (var l in d.Layers) sd.Layers.Add(MsRef(s, l));
+                sd.Source = MsSourceOf(d);
+                sd.Place = MsPlaceOf(d, haveYou, you, youYaw);
+            }
             setup.Dancers.Add(sd);
         }
         var cam = _mpCamTrack != null ? MsFileByPath(_mpCamPath) : null;

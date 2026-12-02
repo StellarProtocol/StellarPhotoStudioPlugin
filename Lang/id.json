@@ -550,6 +550,7 @@
   "ms.err.copy": "Gagal membuat salinan · coba lagi",
   "ms.err.noMoreCopies": "Game tidak mau membuat salinan lagi sekarang · hapus satu lalu coba lagi",
   "ms.err.move": "Tidak bisa memindahkan {0} · coba lagi",
+  "ms.err.couldntLoad": "Tidak bisa memuat {0}",
   "ms.moved": "{0} dipindahkan ke posisimu",
   "ms.prog.waiting": "menunggu",
   "ms.prog.ready": "siap",

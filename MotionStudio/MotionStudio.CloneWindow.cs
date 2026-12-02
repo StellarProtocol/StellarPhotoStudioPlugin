@@ -159,6 +159,7 @@ internal sealed partial class MotionStudio
     // The add finished: row flashes ~1 s, "Added as Copy N" on it and in the header ~3 s (texts built by MpcUiTick).
     private void MpcAdded(MpMatch m, int slot)
     {
+        MsRestoreDone(m, slot);   // a saved song re-fetching this player: its dance / place now (.SongRestore.cs)
         _mpcDoneFor = m;
         _mpcDoneSlot = slot;
         _mpcDoneAt = MpNow;
@@ -169,6 +170,7 @@ internal sealed partial class MotionStudio
 
     private void MpcFailed(MpMatch m)
     {
+        MsRestoreDone(m, -1);
         _mpcFailFor = m;
         _mpcFailGen = -1;
         MpcUiTick();

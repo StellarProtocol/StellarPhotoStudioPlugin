@@ -155,6 +155,7 @@ internal sealed partial class MotionStudio
 
     private void MpCancelAny()
     {
+        MsRestoreCancel("Cancel");   // a saved line-up still being rebuilt (.SongRestore.cs)
         if (MpCounting) { MpCountCancel(); return; }
         MpCancel();
         MpShowBack();
@@ -162,6 +163,7 @@ internal sealed partial class MotionStudio
 
     private void MpStopFromUser()
     {
+        MsRestoreCancel("Stop");
         MpStop();
         MpShowBack();
     }

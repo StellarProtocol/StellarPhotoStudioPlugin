@@ -550,6 +550,7 @@
   "ms.err.copy": "사본을 만들지 못했습니다 · 다시 시도하세요",
   "ms.err.noMoreCopies": "지금은 게임이 사본을 더 만들지 않습니다 · 하나를 제거하고 다시 시도하세요",
   "ms.err.move": "{0}을(를) 옮기지 못했습니다 · 다시 시도하세요",
+  "ms.err.couldntLoad": "{0}을(를) 불러오지 못했습니다",
   "ms.moved": "{0}을(를) 내 위치로 옮겼습니다",
   "ms.prog.waiting": "대기 중",
   "ms.prog.ready": "준비됨",

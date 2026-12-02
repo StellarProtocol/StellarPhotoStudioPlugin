@@ -43,6 +43,7 @@ internal sealed partial class MotionStudio
         if (_mpFindPending || _mpFetchOwner != MpFetchOwner.None) MpLuaPoll();   // search / look fetch answer pending (.GhostLua.cs)
         if (_mpCloneJob != null) MpCloneJobTick();                                 // Clone player add in flight (.Clone.cs)
         if (_mpMon != null) MpMonTick();                                           // monster model being added (.Monster.cs)
+        if (_msRestore != null) MsRestoreTick();                                    // saved song line-up being rebuilt (.SongRestore.cs)
         if (_mpGhostShowOn || MpGhostOnStage()) MpGhostShowTick();                 // ghost / clone visibility re-assert, ≤ 2.5 Hz (.CloneShow.cs)
         if (_mpcWindow is { IsShown: true }) MpcUiTick();                         // Clone player window status / countdown (.CloneWindow.cs)
         if (_mpmWindow is { IsShown: true }) MpmUiTick();                         // Add monster window status (.MonsterWindow.cs)

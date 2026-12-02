@@ -388,6 +388,7 @@ internal sealed partial class MotionStudio
         MpfShutdown();   // Motion fixes: queued / running re-conversions dropped (MotionStudio.Fixes.cs)
         if (MpGroupActive) MpStopGroup(reset: true);
         else MpDriveStop();
+        MsRestoreCancel("logout / dispose"); // a saved line-up being rebuilt: queue dropped (.SongRestore.cs)
         MpCloneCancel("logout / dispose");   // a Clone player add in flight: both models recycled
         MpMonClear("logout / dispose");      // an mpmon probe model not (yet) on the stage (.Monster.cs)
         MpClothShutdown();   // cloth we switched off goes back on while the copies still exist (.Cloth.cs)

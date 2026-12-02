@@ -42,24 +42,32 @@ internal sealed partial class MotionStudio
 
     private MpCloneJob? _mpCloneJob;
 
-    // Add on a match row (and `mpclone add <#i>`).
+    // Add on a match row (and `mpclone add <#i>`): Lua fetches match #i of the last search (the exact charId it holds).
     private void MpcAdd(MpMatch m)
     {
         if (!MpcCanAdd) return;
+        MpcStart(m, "'#" + m.Index.ToString(CultureInfo.InvariantCulture) + "'");
+    }
+
+    // luaArg = the fetch's Lua literal: '#i' (a search match) or a charId number (a saved song re-fetching its player,
+    // .SongRestore.cs — digits only, ≤ 15 of them, so the Lua number is exact). false = Lua not ready (row marked failed).
+    private bool MpcStart(MpMatch m, string luaArg)
+    {
         _mpcFailFor = null;
         var j = new MpCloneJob { Match = m, Step = MpCloneStep.Fetch, Started = MpNow };
         j.HaveSpot = MpPlayerSpot(out j.Pos, out j.Rot, out _);
-        if (!MpFetchStart("'#" + m.Index.ToString(CultureInfo.InvariantCulture) + "'", MpFetchOwner.Clone))
+        if (!MpFetchStart(luaArg, MpFetchOwner.Clone))
         {
             MpStageLog($"clone {m.Name} (UID {m.ShowId}): Lua not ready");
             MpcFailed(m);
-            return;
+            return false;
         }
         _mpCloneJob = j;
         _mpErr = "";
         MpStatusDirty();
         MpStageLog($"clone {m.Name} (UID {m.ShowId}, #{m.Index}): fetching their look" + (j.HaveSpot ? "" : " (your position isn't readable)"));
         MpcUiTick();
+        return true;
     }
 
     // GhostLua's fetch answer for the job (model = the helper, or null with why).
@@ -146,6 +154,7 @@ internal sealed partial class MotionStudio
         {
             Model = j.Clone, Ptr = MpPtrOf(j.Clone!), Created = MpNow, NextPoll = MpNow, Ghost = MpGhostEcsKind,
             Label = j.Match.Name, NoWeapon = true, Helper = j.Helper,
+            SrcCharId = j.Match.CharId,
             Uid = j.Probe.Uid, Ready = true, Mesh = j.Probe.Mesh, Hip = j.Probe.Hip,
             Motion = you.Motion, MotionIdx = you.MotionIdx,   // You's motion, else Stand still
         };

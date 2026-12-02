@@ -242,6 +242,7 @@ internal sealed partial class MotionStudio
         var d = new MpDancer
         {
             Model = j.Model, Ptr = MpPtrOf(j.Model), Created = MpNow, NextPoll = MpNow, Ghost = j.Kind, Label = j.Label, IsMonster = true,
+            SrcModelId = j.ModelId,
             Uid = j.Probe.Uid, Ready = true, Mesh = j.Probe.Mesh, Hip = j.Probe.Hip,
             Motion = you.Motion, MotionIdx = you.MotionIdx,   // You's motion, else Stand still
         };
