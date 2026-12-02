@@ -32,7 +32,7 @@ internal readonly record struct DescribedAction(EmoteInfo Emote, bool Unlocked);
 /// the Reset scene button (<see cref="ForgetPoses"/> + <see cref="IPosing.ResetAll"/>) and the framework's own scene-end
 /// reasons (targets released → <see cref="OnPosingChanged"/>) end them. Main thread.
 /// </summary>
-internal sealed class PosingController
+internal sealed partial class PosingController
 {
     public const float PeopleRadius = 40f;
     /// <summary>Fallback search radius when the orbit subject (picked by the camera, which can reach ~60 m) is not
@@ -119,6 +119,9 @@ internal sealed class PosingController
     {
         if (person.IsNone || person == Subject) return;
         Adopt(person);
+        // A summon (fw 2.38) has no game entity: the camera / freeze centre can only find it through its pose target's
+        // visible position, so open the target now (the framework poses a summon on its own model — no copy, no slot).
+        if (SummonIds.IsSummon(person)) TouchForFile();
         _host.SetSubject(person);
     }
 
@@ -162,7 +165,8 @@ internal sealed class PosingController
     {
         if (s == Subject) return;
         Subject = s;
-        if (!s.IsNone && !_known.ContainsKey(s.Value))
+        // NearbyPeople never lists a summon (fw 2.38): skip the two people reads that could not find it.
+        if (!s.IsNone && !SummonIds.IsSummon(s) && !_known.ContainsKey(s.Value))
         {
             Remember(_posing.NearbyPeople(PeopleRadius));
             if (!_known.ContainsKey(s.Value)) Remember(_posing.NearbyPeople(SubjectSearchRadius));
@@ -206,6 +210,7 @@ internal sealed class PosingController
         if (Target() is not { } t) return;
         var s = State;
         s.Action = action;
+        s.Mmd = null;   // a game pose replaces a pose file (the plugin took the file's clip off first — Plugin.MmdPose.cs)
         s.ActionUnlocked = true;
         s.Detected = false;
         s.Playing = true;
@@ -333,52 +338,12 @@ internal sealed class PosingController
         t.Yaw = s.Yaw;
     }
 
-    /// <summary>Returns the subject to normal and forgets them — including from a <see cref="PoseTargetState.Failed"/> or
-    /// stuck <see cref="PoseTargetState.Loading"/> state, the only way out of either (the framework holds Failed until
-    /// <c>Reset()</c>). The next control re-selects fresh, so a Loading target's pending callback (already cancelled by
-    /// the framework's own generation check) never lands on a reused object.</summary>
-    public void ResetPerson()
-    {
-        var key = Subject.Value;
-        if (_targets.TryGetValue(key, out var t)) t.Reset();
-        _targets.Remove(key);
-        _states.Remove(key);
-        AnnouncePosed();
-    }
+    /// <summary>Whether a live target is held for this person (a pose file worn by someone whose target was released or
+    /// forgotten must come off).</summary>
+    public bool HasTarget(long key) => _targets.ContainsKey(key);
 
-    /// <summary>From <see cref="IPosing.Changed"/>: people the framework released (left, the scene ended, or the scene was
-    /// reset) are forgotten; the next control selects them again. A model that finished loading or failed changes the
-    /// count too.</summary>
-    public void OnPosingChanged()
-    {
-        _releasedScratch.Clear();
-        foreach (var kv in _targets)
-            if (kv.Value.State == PoseTargetState.Released) _releasedScratch.Add(kv.Key);
-        foreach (var key in _releasedScratch)
-        {
-            _targets.Remove(key);
-            _states.Remove(key);
-        }
-        AnnouncePosed();
-    }
-
-    /// <summary>The Reset scene button (before <see cref="IPosing.ResetAll"/>): forgets every person's pose and panel state;
-    /// the selection stays.</summary>
-    public void ForgetPoses()
-    {
-        _targets.Clear();
-        _states.Clear();
-        LastResult = PoseResult.Applied;
-        AnnouncePosed();
-    }
-
-    /// <summary>Forgets everything, the selection too (the world was left: entity ids no longer mean anyone).</summary>
-    public void Clear()
-    {
-        ForgetPoses();
-        _known.Clear();
-        Subject = EntityId.None;
-    }
+    /// <summary>A person's panel state when there is one (no state is made for them).</summary>
+    public PersonUiState? StateFor(long key) => _states.TryGetValue(key, out var s) ? s : null;
 
     private IPoseTarget? Target()
     {

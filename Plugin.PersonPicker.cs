@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using Stellar.Abstractions.Domain;
 using Stellar.Abstractions.Services;
 using Stellar.PhotoStudio.Posing;
@@ -21,8 +22,11 @@ public sealed partial class Plugin
     private PersonPicker PosePicker => _posePicker ??= NewPersonPicker(id => _posingCtl.IsPosed(id));
     private PersonPicker LightsPicker => _lightsPicker ??= NewPersonPicker(id => _lights.StateOf(id) is { } s && (s.KeyOn || s.RimOn));
 
-    /// <summary>‹ [combo box: name · kind] › in a raised tile.</summary>
-    private HudElement PersonBar(PersonPicker picker) => new BubbleElement(new RowElement(new HudElement[]
+    /// <summary>‹ [combo box: name · kind] › (+ <paramref name="trailing"/>, the Pose section's "+ Summon" pill) in a raised
+    /// tile.</summary>
+    private HudElement PersonBar(PersonPicker picker, HudElement? trailing = null)
+    {
+        var items = new List<HudElement>(4)
         {
             IconButton("‹", () => picker.Step(-1), surface: TileColor),
             new CellElement(new ComboBoxElement(ComboBoxMode.Pick, picker.Rows, PersonComboMinW)
@@ -31,10 +35,13 @@ public sealed partial class Plugin
                 Placeholder = Loc("pz.search"), EmptyText = Loc("pz.noMatch"), MaxVisibleRows = PersonListRows,
             }, Weight: 1f),
             IconButton("›", () => picker.Step(1), surface: TileColor),
-        }, Gap: 8f))
-    {
-        FillColorFn = () => Fade(TileColor()), CornerRadius = TileRadius, PaddingX = 4f, PaddingY = 4f,
-    };
+        };
+        if (trailing != null) items.Add(trailing);
+        return new BubbleElement(new RowElement(items.ToArray(), Gap: 8f))
+        {
+            FillColorFn = () => Fade(TileColor()), CornerRadius = TileRadius, PaddingX = 4f, PaddingY = 4f,
+        };
+    }
 
     // The caption and the row labels are TMP rich text, so a name such as "<b>x" would be read as a tag (or break our own
     // colour spans). Each "<" goes in its own <noparse> (the ChatTools ChatMarkup.EscapeForRich way), so even a name
@@ -56,7 +63,8 @@ public sealed partial class Plugin
             SelectPickedPerson,
             marked,
             static () => Environment.TickCount64,
-            _pickerText));
+            _pickerText,
+            () => _services.Summons.Summoned));   // fw 2.38 — the people summoned here (Plugin.Summon.cs)
     }
 
     // The same controller path as ‹ › and click-select (the free camera then orbits them too).
@@ -83,14 +91,14 @@ public sealed partial class Plugin
             {
                 var p = _plugin;
                 string you = p.T("pz.you"), player = p.T("pz.kind.player"), npc = p.T("pz.kind.npc"),
-                    loading = p.T("pz.loading"), metres = p.T("fc.unit.metres");
+                    loading = p.T("pz.loading"), metres = p.T("fc.unit.metres"), summoned = p.T("pz.kind.summoned");
                 ColorRgba muted = p.MutedColor(), accent = p.AccentColor();
                 var t = _tokens;
                 // Catalog strings compare by instance (a language switch swaps them) — no string compare per read.
                 if (t is null || !ReferenceEquals(t.You, you) || !ReferenceEquals(t.Player, player) || !ReferenceEquals(t.Npc, npc)
-                    || !ReferenceEquals(t.Loading, loading) || !ReferenceEquals(t.MetresFormat, metres) || t.Muted != muted
-                    || t.Accent != accent)
-                    _tokens = t = new Tokens(you, player, npc, loading, metres, muted, accent);
+                    || !ReferenceEquals(t.Loading, loading) || !ReferenceEquals(t.MetresFormat, metres)
+                    || !ReferenceEquals(t.SummonedWord, summoned) || t.Muted != muted || t.Accent != accent)
+                    _tokens = t = new Tokens(you, player, npc, loading, metres, summoned, muted, accent);
                 return t;
             }
         }
@@ -107,6 +115,21 @@ public sealed partial class Plugin
         public ComboRow Row(PickerRow row, bool marked)
         {
             var t = Current;
+            // A summoned row (approved prototype ps-summon-player.html, fw 2.38 ComboRow extras): 20 px portrait, the name
+            // and a SUMMONED chip. No ✕ (user decision 2026-12-02 "same rule"): a summon is removed like a nearby copy, by
+            // the Pose section's Remove copy — one way to remove. Built once per row and cached by PersonPicker, so the
+            // picture delegate is allocated once per summon, not per list open. The picture wins over the dot in the
+            // framework, so a posed summon shows no dot (the selected-row wash still marks the pick).
+            if (row.Kind == PersonKind.Summoned && row.Summon is ISummoned s)
+                return new ComboRow(Name(row))
+                {
+                    SearchKey = row.Name,
+                    Picture = s.Portrait,
+                    // Listed only once Ready, but the portrait may still be downloading then: pulse while it reads null.
+                    PictureLoading = true,
+                    PictureSize = 20,
+                    Tag = t.SummonedTag, TagColor = SummonTagColor,
+                };
             return new ComboRow(row.Self ? t.You : Label(t, row, ""))
             {
                 SearchKey = row.Self ? t.You : row.Name,
@@ -115,18 +138,30 @@ public sealed partial class Plugin
             };
         }
 
+        // The prototype's info-blue chip (#9CC8FF — Motion Studio's info tag); the plugin has no theme token for it.
+        private static readonly ColorRgba SummonTagColor = new(0x9c / 255f, 0xc8 / 255f, 1f);
+
+        private static string Name(PickerRow row) => row.Name.Length > 0 ? EscapePickerName(row.Name) : "—";
+
+        // name + a muted "· kind" (a summon in the closed pill: "· summoned" — the chip is a list-row element only).
         private static string Label(Tokens t, PickerRow row, string tail) =>
-            (row.Name.Length > 0 ? EscapePickerName(row.Name) : "—") + " " + t.MutedOpen + "· "
-            + (row.Kind == PersonKind.Npc ? t.Npc : t.Player) + tail + "</color>";
+            Name(row) + " " + t.MutedOpen + "· "
+            + (row.Kind switch { PersonKind.Summoned => t.SummonedWord, PersonKind.Npc => t.Npc, _ => t.Player })
+            + tail + "</color>";
 
         private sealed class Tokens
         {
-            public readonly string You, Player, Npc, Loading, MetresFormat, MutedOpen;
+            public readonly string You, Player, Npc, Loading, MetresFormat, SummonedWord, SummonedTag, MutedOpen;
             public readonly ColorRgba Muted, Accent;
 
-            public Tokens(string you, string player, string npc, string loading, string metres, ColorRgba muted, ColorRgba accent)
+            public Tokens(string you, string player, string npc, string loading, string metres, string summoned, ColorRgba muted,
+                ColorRgba accent)
             {
                 You = you; Player = player; Npc = npc; Loading = loading; MetresFormat = metres; Muted = muted; Accent = accent;
+                SummonedWord = summoned;
+                // The ComboRow chip text (plain — the framework draws it bold in the tag colour). Upper-cased once per
+                // language (a no-op for th / ja / ko).
+                SummonedTag = summoned.ToUpperInvariant();
                 MutedOpen = ColorTag(muted);
             }
 

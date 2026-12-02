@@ -100,11 +100,12 @@ public sealed partial class Plugin
     /// top of the screen would swallow camera input while the free camera is on (review finding).</summary>
     private bool PointerOverOwnWindow(float x, float y)
     {
+        if (_pzGz is { Hot: true }) return true;   // a Pose › PLACE gizmo handle under the pointer / dragging (Plugin.PosePlaceGizmo.cs)
         var fw = _services.Framework;
         var scale = fw.CanvasWidth > 0 ? (float)fw.ScreenWidth / fw.CanvasWidth : 1f;
-        _interactiveWins ??= new[] { _panelWin, _helpPop!, _dockedWin, _toastWin };
+        _interactiveWins ??= new[] { _panelWin, _helpPop!, _dockedWin, _toastWin, _sumWin! };
         foreach (var w in _interactiveWins)
-            if (w.IsShown && UiHitTest.Contains(w.Rect, x, y, scale)) return true;
+            if (w != null && w.IsShown && UiHitTest.Contains(w.Rect, x, y, scale)) return true;
         return false;
     }
 

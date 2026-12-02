@@ -33,8 +33,9 @@ public sealed partial class Plugin
 
     /// <summary>One slider row's options beyond the label / slider / value / reset (a record keeps the call sites short).
     /// <see cref="Step"/> = the ‹ › fine step (0 = 1/100 of the range); <see cref="Parse"/> lets the value be clicked
-    /// and typed (Enter applies, clamped) — player feedback 2026-10-05: "can't do precise changes on slider alone".</summary>
-    private sealed record SliderOpts(HelpKeys? Help = null, float Step = 0f, Func<string, float?>? Parse = null);
+    /// and typed (Enter applies, clamped) — player feedback 2026-10-05: "can't do precise changes on slider alone".
+    /// <see cref="ValueW"/> widens the value cell for a longer readout (0 = <see cref="RowValueW"/>).</summary>
+    private sealed record SliderOpts(HelpKeys? Help = null, float Step = 0f, Func<string, float?>? Parse = null, float ValueW = 0f);
 
     /// <summary>[label] [slider] [‹ value ›] [↺] [?]. The slider's own Enabled gates the label colour, the steps, the
     /// typing and the ↺ (a disabled slider must not be resettable — sandbox D1).</summary>
@@ -58,7 +59,7 @@ public sealed partial class Plugin
             new RowElement(new HudElement[]
             {
                 StepButton("‹", () => fine.Nudge(-1), fine.Can),
-                new CellElement(valueCell, Width: RowValueW),
+                new CellElement(valueCell, Width: o.ValueW > 0f ? o.ValueW : RowValueW),
                 StepButton("›", () => fine.Nudge(1), fine.Can),
             }, Gap: StepGap),
             IconImageButton("reset", reset, IconButtonKind.Raised, enabled),

@@ -29,10 +29,12 @@ public sealed partial class Plugin : IStellarPlugin
     private readonly Action<float> _onFrameworkUpdate;
     private readonly Action<bool> _onCutsceneChanged;
     private readonly Action _onLanguageChanged;
+    private readonly MotionStudio _motionStudio;
 
     private IDisposable? _hideAllToken;
     private readonly string _screenshotFolder;
     private readonly string _studioFolder;
+    private readonly DataFolders _data;
 
     public Plugin(IPluginServices services)
     {
@@ -47,11 +49,15 @@ public sealed partial class Plugin : IStellarPlugin
         _studioFolder = Path.Combine(root.Path, "stellar", "photostudio");
         // Not diagnostic spam — a plain, always-on boot line so the resolved path is visible in a normal log.
         services.Log.Info($"[PhotoStudio] game root resolved: {root.Path} (verified={root.Verified})");
+        // Motion Studio motions + MMD poses live in the framework data folder; the one-time move out of the old hand-built
+        // plugindata\photostudio runs on a worker (DataFolders.cs).
+        _data = DataFolders.Start(services.Downloads.DataFolder, root.Path, m => services.Log.Info(m), m => services.Log.Warning(m));
 
         _settings = new StudioSettings(services.Config.GetSection("photostudio"));
         StartScene();                            // Plugin.Scene.cs — the freeze + posing lifetime (outlives the free camera)
         StartFreeCamera();                       // Plugin.FreeCam.cs
         StartPosing();                           // Plugin.Posing.cs — needs the free camera session + settings
+        StartSummons();                          // Plugin.Summon.cs — Pose › PERSON "+ Summon" (fw 2.38 ISummons)
         _look = new LookController(services.RenderLook);
         _look.SetPinned(_settings.Pinned);
         _presets = new PresetStore(new DataStorePresetFiles(services.Data), m => services.Log.Warning(m));
@@ -70,6 +76,8 @@ public sealed partial class Plugin : IStellarPlugin
         RunHideAllMigration();                   // Plugin.Hotkeys.cs — spec D7, once per install, before any declare
         DeclareHotkeys();
         RegisterLauncherTile();                  // Plugin.Launcher.cs
+        _motionStudio = new MotionStudio(services, _data);   // MotionStudio\ — own launcher tile + windows (VMD dance player)
+        StartMmdPoses();                         // Plugin.MmdPose.cs — POSE panel "MMD files" on Motion Studio's engine
 
         _photoModeAttach = new PhotoModeAttach(services.PhotoMode, SetDockedForGamePhotoMode);
         _onCutsceneChanged = suspended => _look.SetSuspended(suspended);
@@ -89,8 +97,10 @@ public sealed partial class Plugin : IStellarPlugin
 
     public void Dispose()
     {
+        _motionStudio.Dispose();   // its tile, windows, hotkeys, dancers and clips (independent of the studio below)
         StopFreeCamera();   // camera, shield, look-at and hides go first (spec § 7)
         StopPosing();
+        StopSummons();          // Plugin.Summon.cs — handlers off (the framework releases this plugin's summons itself)
         StopSpecificPeople();   // Plugin.Section.HidePeople.cs — everyone listed shows again
         StopLights();       // Plugin.Lights.cs — the scene's Dispose below removes the lamps and restores the people
         StopScene();        // Plugin.Scene.cs — unfreezes and resets every posed person (the scene ends on unload)
@@ -125,6 +135,7 @@ public sealed partial class Plugin : IStellarPlugin
         TickLampMarkers();                       // Plugin.LampMarkers.cs — one projection per lamp while shown                        // Plugin.FrameGuide.cs — (re)builds only when shape/toggle/canvas change
         TickSpecificPeople();                    // Plugin.Section.HidePeople.cs — 1 Hz distances while the Hide section shows
         TickPosing(dt);                          // Plugin.Posing.cs — follows a person's own running emote (~10 Hz)
+        TickSummons(dt);                         // Plugin.Summon.cs — 4 Hz texts only while the Summon window shows
         TickLightsSave(dt);                      // Plugin.Lights.cs — saves Light people once its slider settles
         TickSelfTest(dt);
         TickPosingSelfTest(dt);

@@ -15,9 +15,9 @@ public sealed class PosingLangTests
     {
         "pz.group.person", "pz.kind.you", "pz.you", "pz.kind.player", "pz.kind.npc", "pz.loading", "pz.search", "pz.searchExpr", "pz.noMatch", "pz.hint.select", "pz.note.copy",
         "pz.failed", "pz.off", "pz.pose.pick", "pz.moment", "pz.sub.expression", "pz.expression.none", "pz.hold", "pz.sub.head",
-        "pz.sub.eyes", "pz.look.default", "pz.look.lens", "pz.look.free", "pz.lock", "pz.aim.step", "pz.aim.fine", "pz.aim.normal", "pz.aim.coarse", "pz.aim.readout", "pz.rotate", "pz.reset", "pz.hint.cloth",
+        "pz.sub.eyes", "pz.look.default", "pz.look.lens", "pz.look.free", "pz.lock", "pz.aim.step", "pz.aim.fine", "pz.aim.normal", "pz.aim.coarse", "pz.aim.readout", "pz.place", "pz.place.hint", "pz.place.hintYou", "pz.place.world", "pz.place.reset", "pz.reset", "pz.hint.cloth",
         "pz.unit.percent", "pz.unit.degrees", "pz.pose.current", "pz.help.person", "pz.help.moment", "pz.help.expression", "pz.help.head",
-        "pz.help.eyes", "pz.help.rotate", "pz.full", "fc.help.pose",
+        "pz.help.eyes", "pz.help.place", "pz.full", "fc.help.pose",
         // Scene group + SCENE pill (scene-stays spec 2026-10-02).
         "sc.group", "sc.help", "sc.freeze", "sc.unfreeze", "sc.reset", "sc.status.empty", "sc.status.frozen",
         "sc.status.posed", "sc.pill.title", "sc.pill.posed", "sc.pill.back", "fc.status.kept", "pz.hint.selectOff", "sc.status.frozenOnly",
@@ -48,8 +48,9 @@ public sealed class PosingLangTests
     {
         var en = Load("en");
         Assert.Equal("Click a character to select · Backspace for you", en.GetProperty("pz.hint.select").GetString());
-        // Scene-stays spec (2026-10-02, owner-approved mockup): copies outlive the free camera, so the note names the reset.
-        Assert.Equal("Posing a local copy — only you see it. The real player is hidden until you reset the scene.", en.GetProperty("pz.note.copy").GetString());
+        // Scene-stays spec (2026-10-02, owner-approved mockup): copies outlive the free camera, so the note names the reset
+        // (2026-12-02: and Remove copy, the button that now takes a copy away).
+        Assert.Equal("Posing a local copy — only you see it. The real player is hidden until you remove the copy or reset the scene.", en.GetProperty("pz.note.copy").GetString());
         Assert.Equal("Reset scene", en.GetProperty("sc.reset").GetString());
         Assert.Equal("Press Space to freeze cloth too", en.GetProperty("pz.hint.cloth").GetString());
         Assert.Equal("Reset this person", en.GetProperty("pz.reset").GetString());

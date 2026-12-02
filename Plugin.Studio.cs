@@ -50,11 +50,12 @@ public sealed partial class Plugin
         RegisterHelpPopover();                  // Style/Plugin.Style.Help.cs — the house "?" popover
         _flashWin = RegisterFlashWindow();      // Plugin.Toast.cs
         _freeCamHudWin = RegisterFreeCamHud();   // Plugin.FreeCamHud.cs
+        _sumWin = RegisterSummonWindow();        // Plugin.SummonWindow.cs — after the panel (it centres on it)
     }
 
     private void RemoveWindows()
     {
-        foreach (var w in new[] { _panelWin, _dockedWin, _toastWin, _helpPop, _flashWin, _freeCamHudWin })
+        foreach (var w in new[] { _panelWin, _dockedWin, _toastWin, _helpPop, _flashWin, _freeCamHudWin, _sumWin })
             w?.Remove();
         HideGuide();   // Plugin.FrameGuide.cs
         RemoveMarkers();   // Plugin.LampMarkers.cs

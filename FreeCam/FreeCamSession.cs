@@ -134,7 +134,11 @@ internal sealed partial class FreeCamSession : IDisposable
         // Re-picking the subject you're already orbiting (clicking them again, or Backspace while already on
         // yourself) must be a no-op: without this, re-framing recomputed the orbit from the camera's CURRENT
         // position and clamped it to FrameDistance, yanking a deliberately zoomed-out camera in to ≤4 m.
-        if (!Active || id.IsNone || id == Subject || !_p.Transforms.TryGetTransform(id, out var p, out _)) return;
+        if (!Active || id.IsNone || id == Subject) return;
+        // A posed copy / summon first (fw 2.38: a summoned person has no game entity, only its pose target's position).
+        Position3D p;
+        if (!(_p.Posing is { } posing && posing.TryGetVisiblePosition(id, out p)) && !_p.Transforms.TryGetTransform(id, out p, out _))
+            return;
         Subject = id;
         _subjectPos = CameraMath.ToVec(p);
         _scene.MoveFreezeCentre(_subjectPos);

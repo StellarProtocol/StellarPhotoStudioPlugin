@@ -1,3 +1,5 @@
+using System;
+using System.Collections.Generic;
 using Stellar.Abstractions.Domain;
 using Stellar.PhotoStudio.Posing;
 using Xunit;
@@ -6,7 +8,7 @@ namespace Stellar.PhotoStudio.Tests.Posing;
 
 // Spec 2026-10-02 §§ 3–4 (approved mockup, Person group): one selection = the orbit subject; ‹ › cycles the people near
 // you; selecting makes nothing (the framework makes the copy on the first control); Pose ▶/❚❚ + Moment, Expression
-// ‹ › + Hold, Head/Eyes Default·Lens·Free + Lock + the arrow pad, Rotate ±180°, Reset this person; the copy note and the
+// ‹ › + Hold, Head/Eyes Default·Lens·Free + Lock + the arrow pad, Turn ±180° + PLACE, Reset this person; the copy note and the
 // cloth hint; the panel forgets everything when the free camera ends.
 public sealed class PosingControllerTests
 {
@@ -205,6 +207,85 @@ public sealed class PosingControllerTests
         Assert.Null(r.Ctl.State.Action);
         r.Select(1);
         Assert.NotNull(r.Ctl.State.Action);
+    }
+
+    // User decision 2026-12-02: Reset this person = the pose and place only — a ready copy STAYS. fw 2.38
+    // IPoseTarget.ResetPose() does the keep-the-copy reset; the panel goes back to its defaults and keeps the target.
+    [Fact]
+    public void Reset_pose_keeps_a_ready_copy_and_returns_the_panel_to_default()
+    {
+        var r = new PosingRig();
+        r.Select(2);
+        r.Ctl.Play(PosingRig.Dance);
+        r.Ctl.SetYaw(40f);
+        r.Ctl.SetPlacement(1.5f, 0f, 0f);
+        r.Ctl.ResetPose();
+        var calls = r.Target(2).Calls;
+        Assert.Equal("resetPose", calls[^1]);
+        Assert.DoesNotContain("reset", calls);
+        Assert.True(r.Ctl.IsPosed(new EntityId(2)));      // still in the scene
+        Assert.Null(r.Ctl.State.Action);
+        Assert.Equal(0f, r.Ctl.State.Yaw);
+        Assert.True(r.Ctl.Placement.IsZero);
+    }
+
+    // The framework falls back to the full reset where there is no finished copy to keep (here: a target still Idle):
+    // that target is forgotten like Remove copy's ResetPerson.
+    [Fact]
+    public void Reset_pose_on_a_copy_not_ready_forgets_the_target()
+    {
+        var r = new PosingRig();
+        r.Select(2);
+        r.Ctl.SetYaw(10f);                                 // target opened, copy not Ready (still Idle)
+        r.Ctl.ResetPose();
+        Assert.Equal("resetPose", r.Target(2).Calls[^1]);
+        Assert.False(r.Ctl.IsPosed(new EntityId(2)));
+        Assert.Null(r.Ctl.TargetOf(new EntityId(2)));
+    }
+
+    // Pose › PLACE: writes only on a change; all-zero never opens a target (no copy for "stay where you are").
+    [Fact]
+    public void Set_placement_writes_only_changes_and_zero_opens_nothing()
+    {
+        var r = new PosingRig();
+        r.Select(2);
+        Assert.Equal(PoseResult.Applied, r.Ctl.SetPlacement(0f, 0f, 0f));
+        Assert.False(r.Posing.Targets.ContainsKey(2));
+        r.Ctl.SetPlacement(0.8f, 0f, 0f);
+        r.Ctl.SetPlacement(0.8f, 0f, 0f);
+        Assert.Single(r.Target(2).Calls, c => c.StartsWith("place", StringComparison.Ordinal));
+        Assert.Equal(0.8f, r.Ctl.Placement.Side);
+        r.Ctl.SetPlacement(0f, 0f, 0f);                    // Reset place
+        Assert.Equal("place 0.00,0.00,0.00", r.Target(2).Calls[^1]);
+    }
+
+    // A copy of you over the photo limit: Full leaves your target Ready, so the PLACE panel shows its own note — for the
+    // person it happened to only.
+    [Fact]
+    public void A_full_placement_is_remembered_for_that_person_only()
+    {
+        var r = new PosingRig();
+        r.Ctl.SetYaw(5f);
+        r.Target(1).PlaceResult = PoseResult.Full;
+        Assert.Equal(PoseResult.Full, r.Ctl.SetPlacement(1f, 0f, 0f));
+        Assert.True(r.Ctl.PlaceFull);
+        Assert.True(r.Ctl.Placement.IsZero);               // nothing moved
+        r.Select(2);
+        Assert.False(r.Ctl.PlaceFull);
+    }
+
+    // Remove copy is live exactly when a copy stands in (fw IsCopy — Ready only).
+    [Fact]
+    public void Has_copy_follows_the_framework_is_copy()
+    {
+        var r = new PosingRig();
+        r.Select(2);
+        Assert.False(r.Ctl.HasCopy);                       // nothing opened
+        r.Ctl.Play(PosingRig.Dance);
+        r.Target(2).Copy = true;
+        Assert.True(r.Ctl.HasCopy);
+        r.Target(2).State = PoseTargetState.Loading;
+        Assert.False(r.Ctl.HasCopy);
     }
 
     [Fact]

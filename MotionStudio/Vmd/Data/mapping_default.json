@@ -1,0 +1,56 @@
+{
+  "_doc": [
+    "Game bone <- MMD bone. A string may be shared by several game bones (Wrist_J and Hand_J both take 手首:",
+    "which one is the real wrist is not known yet; giving both the 手首 world rotation is right either way).",
+    "A LIST is an exclusive candidate list: the first candidate that exists in the model and is not already",
+    "taken by another list entry wins (so thumbs map 親指０/１/２ -> Thumb1/2/3, or 親指１/２ -> Thumb1/2 on",
+    "models without 親指０). MMD names are matched after cp932[:15] + NFKC (full/half width insensitive).",
+    "aim: [game child, MMD bone] used for the rest-direction alignment of a bone that has no mapped child.",
+    "Bones with no mapped child and no aim inherit their parent's alignment (keeps the game rest offset).",
+    "hip: whose MMD world position drives the game hip translation. legs: lengths for the scale ratio.",
+    "Legs prefer the D (deform) bones: 足D = 付与 足 x1 + its own key, so a motion's D-bone offsets land on the game leg;",
+    "without D keys the converter adds no D bones (semistd.py) and the FK leg is used.",
+    "Root_J is never keyed (root-motion hash quirk, see KB).",
+    "palm: [wrist, index1, pinky1] per rig. Every mapped bone at/below that game wrist is aligned on two axes (bone",
+    "direction + rest palm normal) so the hand and finger ROLL match MMD; bones without a mapped child (finger tips)",
+    "continue along their own parent->self axis. Without it the palm rolls ~27 deg and fingertips bend sideways."
+  ],
+  "bones": {
+    "Hip_J": "下半身",
+    "Spine1_J": "上半身",
+    "Spine2_J": "上半身2",
+    "Neck_J": "首",
+    "Head_J": "頭",
+    "L_Clavicle_J": "左肩", "R_Clavicle_J": "右肩",
+    "L_Arm_J": "左腕", "R_Arm_J": "右腕",
+    "L_ForeArm_J": "左ひじ", "R_ForeArm_J": "右ひじ",
+    "L_Wrist_J": "左手首", "R_Wrist_J": "右手首",
+    "L_Hand_J": "左手首", "R_Hand_J": "右手首",
+    "L_UpLeg_J": ["左足D", "左足"], "R_UpLeg_J": ["右足D", "右足"],
+    "L_Leg_J": ["左ひざD", "左ひざ"], "R_Leg_J": ["右ひざD", "右ひざ"],
+    "L_Foot_J": ["左足首D", "左足首"], "R_Foot_J": ["右足首D", "右足首"],
+    "L_Thumb1_J": ["左親指０", "左親指１"], "L_Thumb2_J": ["左親指１", "左親指２"], "L_Thumb3_J": ["左親指２"],
+    "R_Thumb1_J": ["右親指０", "右親指１"], "R_Thumb2_J": ["右親指１", "右親指２"], "R_Thumb3_J": ["右親指２"],
+    "L_Index1_J": "左人指１", "L_Index2_J": "左人指２", "L_Index3_J": "左人指３",
+    "R_Index1_J": "右人指１", "R_Index2_J": "右人指２", "R_Index3_J": "右人指３",
+    "L_Middle1_J": "左中指１", "L_Middle2_J": "左中指２", "L_Middle3_J": "左中指３",
+    "R_Middle1_J": "右中指１", "R_Middle2_J": "右中指２", "R_Middle3_J": "右中指３",
+    "L_Ring1_J": "左薬指１", "L_Ring2_J": "左薬指２", "L_Ring3_J": "左薬指３",
+    "R_Ring1_J": "右薬指１", "R_Ring2_J": "右薬指２", "R_Ring3_J": "右薬指３",
+    "L_Pinky1_J": "左小指１", "L_Pinky2_J": "左小指２", "L_Pinky3_J": "左小指３",
+    "R_Pinky1_J": "右小指１", "R_Pinky2_J": "右小指２", "R_Pinky3_J": "右小指３"
+  },
+  "aim": {
+    "L_Foot_J": ["L_Toe_J", "左つま先"],
+    "R_Foot_J": ["R_Toe_J", "右つま先"]
+  },
+  "palm": [
+    {"game": ["L_Wrist_J", "L_Index1_J", "L_Pinky1_J"], "mmd": ["左手首", "左人指１", "左小指１"]},
+    {"game": ["R_Wrist_J", "R_Index1_J", "R_Pinky1_J"], "mmd": ["右手首", "右人指１", "右小指１"]}
+  ],
+  "hip": {"game": "Hip_J", "mmd": "下半身"},
+  "legs": [
+    {"game": ["L_UpLeg_J", "L_Leg_J", "L_Foot_J"], "mmd": ["左足", "左ひざ", "左足首"]},
+    {"game": ["R_UpLeg_J", "R_Leg_J", "R_Foot_J"], "mmd": ["右足", "右ひざ", "右足首"]}
+  ]
+}

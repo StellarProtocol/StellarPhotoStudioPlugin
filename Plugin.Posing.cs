@@ -21,7 +21,8 @@ public sealed partial class Plugin
     private void StartPosing()
     {
         StartSceneSelection();   // Plugin.Scene.cs — needs the free camera session
-        _isSeen = _selection.IsSeen;
+        // A summon (fw 2.38) has no entity transform: it is "seen" while it stands ready (Plugin.Summon.cs).
+        _isSeen = id => SummonIds.IsSummon(id) ? SummonReady(id) : _selection.IsSeen(id);
         _posingCtl = new PosingController(_services.Posing,
             new PosingHost(() => _freeCam.Subject, _selection.Select, OnPoseResult, () => _services.CombatSnapshot.LocalEntityId,
                 DescribeAction));
@@ -35,8 +36,10 @@ public sealed partial class Plugin
 
     private void StopPosing()
     {
+        PlaceGizmoDispose();   // Plugin.PosePlaceGizmo.cs — frame callback off, overlay destroyed
         _services.Posing.Changed -= _onPosingChanged;
         _posingCtl.PosedChanged -= _onPosesCounted;
+        _mmdWatch?.Dispose();   // poses folder auto refresh: a walk in flight reports into nothing (Plugin.MmdPose.cs)
     }
 
     /// <summary>From OnFreeCamStateChanged: follow the orbit subject while the free camera is on. Leaving the free camera
@@ -52,11 +55,14 @@ public sealed partial class Plugin
     /// free camera a selected person who left falls back to yourself on the same tick (no extra poll).</summary>
     private void TickPosing(float dt)
     {
+        PlaceGizmoSync();   // Plugin.PosePlaceGizmo.cs — the PLACE gizmo's per-frame callback on / off as its show rules change
+        TickMmdWatch();   // Plugin.MmdPose.cs — poses folder auto refresh while the MMD files list shows (stops otherwise)
         if (!InWorld())
         {
-            if (!_posingCtl.Subject.IsNone) _posingCtl.Clear();
+            if (!_posingCtl.Subject.IsNone) { MmdTakeOffAll(); _posingCtl.Clear(); }
             return;
         }
+        TickMmdPoses(dt);   // Plugin.MmdPose.cs — a pose-file pick waiting for its copy (panel up or not)
         if (!_panelWin.IsShown) return;
         _posingCtl.EnsureSubject();
         _posePollIn -= dt;
@@ -80,7 +86,9 @@ public sealed partial class Plugin
     private void OnPosingChanged()
     {
         _posingCtl.OnPosingChanged();
-        PruneLitPeople();                        // Plugin.Lights.cs — a lit person whose model left stops counting
+        SummonCameraCatchUp();                   // Plugin.Summon.cs — a summon picked before its target stood: orbit it now
+        MmdPrune();                              // Plugin.MmdPose.cs — a released person's pose file comes off
+        PruneLitPeople();                       // Plugin.Lights.cs — a lit person whose model left stops counting
         _panelWin.MarkDirty();
     }
 
