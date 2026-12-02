@@ -24,6 +24,7 @@ internal sealed partial class MotionStudio
         var fw = _services.Framework;
         var jobs = new List<(string Path, DateTime Mtime, long Size, bool Music)>(files.Count);
         foreach (var f in files) jobs.Add((f.Path, f.Mtime, f.Size, f.IsMusic));
+        _msScanLeft += jobs.Count;   // auto refresh waits until these are back (MotionStudio.FolderWatch.cs)
         Task.Run(() =>
         {
             foreach (var (path, mtime, size, music) in jobs)
@@ -40,6 +41,7 @@ internal sealed partial class MotionStudio
     // MAIN THREAD (Post).
     private void MpScanDone(string path, DateTime mtime, long size, VmdPeekInfo? info, string sha1)
     {
+        if (_msScanLeft > 0) _msScanLeft--;
         _mpScanCache[path] = (mtime, size, info, sha1);
         bool relist = false;
         foreach (var f in _msAll)

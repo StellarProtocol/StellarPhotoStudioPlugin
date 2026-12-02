@@ -114,11 +114,13 @@ internal sealed partial class MotionStudio
 
     // ── combo builders ────────────────────────────────────────────────────────────────────────────────────────────
     // A Pick ComboBox in house trim: search placeholder + "No matches" from the catalog. Put it in a weighted Cell to fill.
+    // Rows is read only when the list opens and OnPick closes it: both mark the list for the folder auto refresh, which
+    // waits while one is open (MotionStudio.FolderWatch.cs).
     private ComboBoxElement MsPicker(Func<IReadOnlyList<ComboRow>> rows, Func<string> caption, Func<int> selected,
         Action<int> pick, float width, Func<bool>? enabled = null, bool placeholder = false, int maxRows = 8) =>
-        new(ComboBoxMode.Pick, rows, width)
+        new(ComboBoxMode.Pick, () => { MsComboOpened(); return rows(); }, width)
         {
-            Caption = caption, Selected = selected, OnPick = pick, Enabled = enabled,
+            Caption = caption, Selected = selected, OnPick = i => { MsComboClosed(); pick(i); }, Enabled = enabled,
             Placeholder = () => L("ms.combo.search"), EmptyText = () => L("ms.combo.noMatch"),
             CaptionIsPlaceholder = placeholder, MaxVisibleRows = maxRows,
         };

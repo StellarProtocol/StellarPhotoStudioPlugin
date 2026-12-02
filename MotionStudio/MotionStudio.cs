@@ -74,6 +74,7 @@ internal sealed partial class MotionStudio
     {
         try { _services.ClientState.Logout -= OnMpLogout; } catch { }
         _mpTick?.Dispose(); _mpTick = null;
+        MsWatchDispose();   // a walk still in flight reports into nothing
         DisposeMpStart();   // hotkeys + any running count-in
         CloseClonePlayer();
         DisposeMpMonster();   // list-build timer + the Add monster window
@@ -113,6 +114,7 @@ internal sealed partial class MotionStudio
         try { PsShutdown("logout", free: true); } catch (Exception ex) { _services.Log.Warning($"[MotionStudio] logout pose cleanup: {ex.Message}"); }
         try { MpShutdown(); } catch (Exception ex) { _services.Log.Warning($"[MotionStudio] logout cleanup: {ex.Message}"); }
         _mpWindow.SetVisible(false);
+        MsWatchStop();
         CloseClonePlayer();
         CloseAddMonster();
         CloseMotionFixes();
@@ -134,6 +136,7 @@ internal sealed partial class MotionStudio
             try { PsTick(); } catch (Exception ex) { _services.Log.Warning($"[MotionStudio] pose tick: {ex.Message}"); }
         }
         bool shown = _mpWindow.IsShown;
+        MsWatchTick(shown);  // motions folder auto refresh while shown (walk every 2 s off-thread; MotionStudio.FolderWatch.cs)
         if (_mpState == MpState.Idle && !shown && (_mpCopyCount == 0 || !MpAnyCopyLoading())) return;   // idle: a few checks
         if (_services.ClientState.Phase != GamePhase.World) return;
         try

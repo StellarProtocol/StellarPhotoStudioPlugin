@@ -264,6 +264,29 @@ public sealed partial class Plugin
         _panelWin.MarkDirty();
     }
 
+    // ── auto refresh (user-approved "auto", 2026-12-02; the Refresh pill stays as the manual trigger) ────────────────
+    // While the POSE section shows the MMD files list in the world, FolderPoller (FolderWatch.cs) walks the poses tree every
+    // 2 s on a worker and hands back a "changed" flag; a change runs the same worker rescan as Refresh (peek only new /
+    // changed files) — never while one is still running. Folders aren't tracked (an empty sub-folder shows nothing).
+    // Main-thread cost: a few field checks per frame.
+    private FolderPoller? _mmdWatch;
+
+    private void TickMmdWatch()
+    {
+        bool shown = _panelWin.IsShown && _settings.Section == StudioSections.Pose && _mmdSettings is { MmdSource: true }
+                     && _poseListOpen && PoseEnabled() && InWorld();
+        if (_mmdWatch == null)
+        {
+            if (!shown) return;   // built on the first show (PoseDir resolves the game root once)
+            _mmdWatch = new FolderPoller(new FolderWatch(PoseDir, PoseFiles.IsPoseFile, dirs: false),
+                a => Task.Run(a), _services.Framework.Post);
+        }
+        _mmdWatch.Tick(shown, _services.Framework.TimeNow);
+        if (!_mmdWatch.Pending || _mmdScanning || !_mmdWatch.Take(out var d)) return;
+        _services.Log.Info($"[PoseScan] folder changed: +{d.Added} new, -{d.Removed} removed, ~{d.Changed} changed → refresh");
+        MmdRescan();
+    }
+
     private void OpenPoseFolder()
     {
         var dir = PoseDir;

@@ -37,6 +37,7 @@ public sealed partial class Plugin
     {
         _services.Posing.Changed -= _onPosingChanged;
         _posingCtl.PosedChanged -= _onPosesCounted;
+        _mmdWatch?.Dispose();   // poses folder auto refresh: a walk in flight reports into nothing (Plugin.MmdPose.cs)
     }
 
     /// <summary>From OnFreeCamStateChanged: follow the orbit subject while the free camera is on. Leaving the free camera
@@ -52,6 +53,7 @@ public sealed partial class Plugin
     /// free camera a selected person who left falls back to yourself on the same tick (no extra poll).</summary>
     private void TickPosing(float dt)
     {
+        TickMmdWatch();   // Plugin.MmdPose.cs — poses folder auto refresh while the MMD files list shows (stops otherwise)
         if (!InWorld())
         {
             if (!_posingCtl.Subject.IsNone) { MmdTakeOffAll(); _posingCtl.Clear(); }
