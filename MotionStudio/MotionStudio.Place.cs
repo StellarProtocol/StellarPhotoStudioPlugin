@@ -9,7 +9,7 @@ namespace Stellar.PhotoStudio;
 
 // Motion Studio — PLACE MODE (approved prototype _scratch/prototypes/ms-place-copy.html, 2026-12-02 + the user's addendum:
 // axis-lettered slider labels, gizmo arrows on the copy's anchor axes). A copy's card move icon (four arrows, replaces the
-// old pin) puts THAT copy into Place mode: card outline (.Dancers.cs), the in-world gizmo at its feet (.PlaceGizmo.cs /
+// old pin) puts THAT copy into Place mode: card outline (.Dancers.cs), the in-world gizmo at its feet (Place/PlaceGizmo.cs, hosted by
 // .PlaceInput.cs) and the Place popover beside the card (.PlacePopover.cs). Position + facing ONLY — never bones.
 //
 // Anchor model (PlaceMath.cs): anchor = the spot + yaw where the copy was added (captured from the model the first time it
@@ -38,17 +38,9 @@ namespace Stellar.PhotoStudio;
 // gizmo and input work on MpPlTarget and write through MpPlaceApplyTarget. One target at a time: entering one leaves the other.
 internal sealed partial class MotionStudio
 {
-    private sealed class MpPlace
+    // Anchor ⊕ offsets (Place/PlaceGizmo.cs PlaceState — the shared gizmo edits it) + what was last written to the model.
+    private sealed class MpPlace : PlaceState
     {
-        public bool HasAnchor;
-        public V3 Anchor;              // feet, world
-        public double AnchorYaw;       // degrees
-        public double Side, Fwd, Up, Turn;
-        // per target: copies ±20 m (PlaceMath), the camera base its CAMERA-panel ranges + the flipped side axis
-        public double SideSign = 1.0, SideMax = PlaceMath.SideMax, FwdMax = PlaceMath.FwdMax, UpMax = PlaceMath.UpMax;
-        public V3 Pivot => PlaceMath.World(Anchor, AnchorYaw, Side, Fwd, Up, SideSign);
-        public V3 SideAxis => PlaceMath.SideAxis(AnchorYaw, SideSign);
-        public bool Off => PlaceMath.IsOffset(Side, Fwd, Up, Turn);
         public bool Applied;           // LastPos / LastYaw were written to the model
         public V3 LastPos;
         public double LastYaw;
@@ -99,7 +91,7 @@ internal sealed partial class MotionStudio
         _plD = d;
         _plShDirty = true;
         MpPlaceOpenPopover(at, switching, cam: false);   // .PlacePopover.cs
-        MpPlaceFrameOn();                    // gizmo per rendered frame (.PlaceGizmo.cs)
+        MpPlaceFrameOn();                    // gizmo per rendered frame (.PlaceInput.cs → Place/PlaceGizmo.cs)
         MpStageLog($"place: {MpRowName(slot)} (anchor {MpPlF(p.Anchor)} yaw {p.AnchorYaw.ToString("0.#", CultureInfo.InvariantCulture)})");
         MpStatusDirty();
     }
@@ -111,7 +103,7 @@ internal sealed partial class MotionStudio
         MpPlGzEndDrag();
         _plD = null;
         _plCamBase = false;
-        MpPlaceFrameOff();       // overlay hidden, shield + free cursor released (.PlaceGizmo.cs)
+        MpPlaceFrameOff();       // overlay hidden, shield + free cursor released (.PlaceInput.cs)
         MpPlaceHidePopover();    // .PlacePopover.cs
         MsInfo($"[MpStage] place: left ({why})");
         MpStatusDirty();
@@ -237,8 +229,8 @@ internal sealed partial class MotionStudio
     private void MpPlaceFaceCamera()
     {
         if (_plD?.Place is not { HasAnchor: true } p) return;
-        if (MpPlCamera() == null || _plCamTr == null) return;
-        var c = _plCamTr.position;
+        if (MpPlCamera() == null || MpPlCamTr is not { } camTr) return;
+        var c = camTr.position;
         MpPlaceFace(p, new V3(c.x, c.y, c.z));
     }
 

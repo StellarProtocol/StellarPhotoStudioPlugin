@@ -13,7 +13,7 @@ namespace Stellar.PhotoStudio;
 //   hint     the gizmo how-to, muted, under the pills (the prototype drew it in the world; a toolkit text there would need
 //            our own font on the overlay canvas — the popover line uses the framework font + catalog, see the report)
 // Slider labels (user addendum 12-02): a bold axis letter in its gizmo colour (X red / Z blue / Y green — the same colours
-// as the in-world arrows, .PlaceGizmo.cs) + the localized word; Turn has no letter. Letters are not localized.
+// as the in-world arrows, Place/PlaceGizmo.cs) + the localized word; Turn has no letter. Letters are not localized.
 // Sliders are the house small square knob (SquareHandle, 14). Values: MotionStudio.Place.cs (5 Hz while the gizmo drags).
 // CAMERA BASE twin (approved prototype ms-place-camera.html): its own window from the same builder (BuildPlaceRoot(cam)):
 // camera glyph tile, "Camera base" / "CAMERA · PLACE", "from your spot", the CAMERA-panel ranges, FACING = Turn + the three
