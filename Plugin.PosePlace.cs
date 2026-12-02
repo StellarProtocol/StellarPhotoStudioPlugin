@@ -147,15 +147,16 @@ public sealed partial class Plugin
         PlaceShowNow();
     }
 
-    // Back on the anchor; a copy / the copy of you stays there (Reset this person is the pose too, Remove copy the copy).
+    // Back on the anchor, facing as they stood (Turn 0); a copy / the copy of you stays there (Reset this person is the pose too, Remove copy the copy).
     private void ResetPlace()
     {
         _posingCtl.SetPlacement(0f, 0f, 0f);
+        if (_posingCtl.State.Yaw != 0f) _posingCtl.SetYaw(0f);
         PlaceShowNow();
         _panelWin.MarkDirty();
     }
 
-    private bool CanResetPlace() => PoseEnabled() && !_posingCtl.Placement.IsZero;
+    private bool CanResetPlace() => PoseEnabled() && (!_posingCtl.Placement.IsZero || _posingCtl.State.Yaw != 0f);
 
     private void SetMoveInWorld(bool on)
     {
