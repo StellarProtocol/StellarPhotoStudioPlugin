@@ -33,7 +33,8 @@ public sealed partial class Plugin
 
     private HudElement PersonPanel() => SectionPanel("pz.group.person", null, new HudElement[]
     {
-        PersonBar(PosePicker),   // Plugin.PersonPicker.cs
+        // + Summon (fw 2.38, approved prototype ps-summon-player.html): a player who is not nearby → Plugin.Summon.cs.
+        PersonBar(PosePicker, Pill(PillKind.Neutral, "pz.sum.open", OpenSummonWindow, surface: TileColor)),   // Plugin.PersonPicker.cs
         // Click-to-select needs the free camera's picker; off the camera the hint points at ‹ › instead.
         NoteLine(() => T(_freeCam.Active ? "pz.hint.select" : "pz.hint.selectOff")),
         new ConditionalElement(() => _posingCtl.IsCopy, NoteLine(Loc("pz.note.copy"), AccentColor)),

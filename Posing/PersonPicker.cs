@@ -54,14 +54,18 @@ internal interface IPersonPickerText
 /// <param name="SubjectName">Name for a selected person nobody resolved (picked beyond every search).</param>
 /// <param name="Marked">The row dot: a person light / rim on (Lights) or a pose (Pose).</param>
 /// <param name="NowMs">A monotonic clock in milliseconds.</param>
+/// <param name="Summoned">ISummons.Summoned (fw 2.38: the same list instance until it changes, no allocation) — READY
+/// summons are listed after the nearby people as <see cref="PersonKind.Summoned"/>; null = none.</param>
 internal sealed record PersonPickerPorts(Func<float, IReadOnlyList<PersonInfo>> NearbyPeople, Func<EntityId> LocalId,
     Func<EntityId> Subject, Func<PersonInfo?> SubjectInfo, Func<string> SubjectName, Func<bool> Loading,
-    Action<PickerRow> Select, Func<EntityId, bool> Marked, Func<long> NowMs, IPersonPickerText Text);
+    Action<PickerRow> Select, Func<EntityId, bool> Marked, Func<long> NowMs, IPersonPickerText Text,
+    Func<IReadOnlyList<ISummonedInfo>>? Summoned = null);
 
 /// <summary>
 /// The Person bar's ‹ [search list] › (approved prototypes "person picker" option A and "fw-combobox" mode 1): You
 /// first, then the selected person when they are not among the nearby people (picked far away with the free camera),
-/// then everyone within <see cref="PosingController.PeopleRadius"/> by distance. ‹ › step through the same order.
+/// then everyone within <see cref="PosingController.PeopleRadius"/> by distance, then the people summoned here (fw 2.38
+/// ISummons, approved prototype ps-summon-player.html), oldest first. ‹ › step through the same order.
 /// <para>Feeds a framework <c>ComboBoxElement</c> (Pick mode, fw 2.36): <see cref="Caption"/> is polled every refresh,
 /// <see cref="Rows"/> is read ONCE when the list opens (then <see cref="Selected"/>), and the pick comes back as an
 /// index into that snapshot. A later refresh may reorder the live list while the list is open, so <see cref="Rows"/>
@@ -138,6 +142,9 @@ internal sealed class PersonPicker
         _p.Select(_live[((_liveSelected + Math.Sign(direction)) % n + n) % n]);
     }
 
+    /// <summary>The next read rebuilds the list (ISummons.Changed: a summon landed or was sent away).</summary>
+    public void Invalidate() => _built = false;
+
     private void SyncStyle()
     {
         var style = _p.Text.Style;
@@ -172,7 +179,8 @@ internal sealed class PersonPicker
         // You first, always — also when the framework has nobody yet (out of the world for a moment).
         var start = people.Count > 0 && people[0].Kind == PersonKind.Self ? 1 : 0;
         rows.Add(Row(self, "", PersonKind.Self, true, -1, start == 1 ? people[0] : null));
-        var subjectListed = subject == self;
+        var summoned = _p.Summoned?.Invoke();
+        var subjectListed = subject == self || SummonIds.IsSummon(subject);   // a summon is listed below (or gone)
         for (var i = start; i < people.Count && !subjectListed; i++)
             subjectListed = people[i].Id == subject;
         if (!subjectListed)
@@ -189,6 +197,11 @@ internal sealed class PersonPicker
             if (q.Kind == PersonKind.Self || q.Id == self) continue;
             rows.Add(Row(q.Id, q.Name, q.Kind, false, Metres(q.Distance), q));
         }
+        // Summons only once Ready (a loading one has no model to pose and no name yet). No distance: they stand beside you.
+        if (summoned != null)
+            for (var i = 0; i < summoned.Count; i++)
+                if (summoned[i] is { State: SummonState.Ready } s)
+                    rows.Add(Row(s.Id, s.Name, PersonKind.Summoned, false, -1, null));
         _liveSelected = 0;
         for (var i = 0; i < rows.Count; i++)
             if (rows[i].Id == subject) { _liveSelected = i; break; }

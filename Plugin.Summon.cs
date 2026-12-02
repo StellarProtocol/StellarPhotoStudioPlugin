@@ -1,0 +1,264 @@
+using System;
+using System.Collections.Generic;
+using Stellar.Abstractions.Domain;
+using Stellar.Abstractions.Services;
+
+namespace Stellar.PhotoStudio;
+
+// Pose › PERSON "+ Summon" (approved prototype _scratch\prototypes\ps-summon-player.html, 2026-12-02): bring a player who
+// is not nearby into the scene as a person you can pose, on the framework's summon service (fw 2.38.0 ISummons —
+// Knowledge Base\Framework-Summon-Service.md). This partial is the logic; the window is Plugin.SummonWindow.cs.
+//   • Summon(charId, { Unique, HideReal, SceneBound, At = beside you, Yaw = your facing }). Unique is per plugin, so a
+//     second Summon of the same player hands back the live one — it is selected instead ("… is here already").
+//   • One-Qeno rule: a player already posed here as a photo copy (the real nearby entity, uuid = charId << 16 | 640) is
+//     selected instead of summoned — never a copy AND a summon of the same person.
+//   • Once Ready the summon is listed by the person picker (Posing/PersonPicker.cs, after the nearby people) and
+//     selected. Every Pose control then works through IPosing.Select(summon.Id) — the controller opens the target at
+//     selection (PosingController.Select) so the free camera / freeze centre can find it (a summon has no game entity).
+//   • Lifetime: SceneBound + the framework release them on scene end / zone change / logout / unload; Reset scene sends
+//     them away here (Plugin.Scene.cs). ISummons.Changed re-lists the pickers.
+// ⚠️ Prototype deviations forced by the framework (reported, not substituted): the combo row (fw ComboRow) has no game-
+// texture picture slot (Icon = 16 px PNG bytes only), no tag chip and no per-row ✕ — so a summoned row shows the name +
+// a bold "SUMMONED" rich-text tag, no 20 px avatar and no ✕ (send away = Reset scene). The header shows "N summoned"
+// only: a summon takes no photo-member slot (fw HasRoomFor → true) and no slot count is exposed.
+//
+// Performance (Plugin-Performance-Rules §7): no per-frame work beyond a float clock add. The window's texts are rebuilt by
+// a 4 Hz tick ONLY while it is shown and only when what they show changed; search / summon results arrive as events.
+public sealed partial class Plugin
+{
+    private const float SumTickSec = 0.25f;                 // ≤ 4 Hz, only while the window is shown
+    private const float SumFlashSec = 1f, SumNoteSec = 3f;
+    private const float SumBesideM = 1.2f;                  // first summon 1.2 m to your right, then left, then 2.4 m…
+    private const int PlayerUuidType = 640;                 // a player entity's low 16 bits (EntityId layout)
+
+    private enum SumFind { Idle, Searching, Found, NoneFound, Cooldown, Failed }
+    private enum SumNote { None, Loading, Done, Failed, Already, Full, Unavailable }
+
+    private IWindowControl? _sumWin;
+    private WindowCenterer? _sumCenterer;
+    private Action _onSummonsChanged = null!, _onSumSearchChanged = null!, _onSumState = null!;
+
+    private float _sumClock, _sumTickIn;
+    private string _sumQuery = "", _sumAsked = "";
+    private ISummonSearch? _sumSearch;
+    private SumFind _sumFind;
+    private ISummoned? _sumPending;
+    private SummonMatch? _sumPendingFor, _sumDoneFor, _sumFailFor;
+    private float _sumDoneAt = -100f, _sumNoteAt = -100f;
+    private SumNote _sumNote;
+    private string _sumNoteName = "";
+    private bool _sumScrollReset;
+
+    private static readonly IReadOnlyList<SummonMatch> NoMatches = Array.Empty<SummonMatch>();
+
+    private IReadOnlyList<SummonMatch> SumMatches =>
+        _sumSearch is { State: SummonSearchState.Found } s ? s.Matches : NoMatches;
+
+    private bool SumCanSearch => _sumFind != SumFind.Searching && _services.Summons.SearchCooldown <= 0f && InWorld();
+    private bool SumCanSummon => _sumPending == null && _services.Summons.IsAvailable;
+
+    private void StartSummons()
+    {
+        _onSummonsChanged = OnSummonsChanged;
+        _onSumSearchChanged = OnSumSearchChanged;
+        _onSumState = OnSumState;
+        _services.Summons.Changed += _onSummonsChanged;
+    }
+
+    private void StopSummons()
+    {
+        _services.Summons.Changed -= _onSummonsChanged;
+        DetachSumSearch();
+        DetachSumPending();
+        try { _sumCenterer?.Stop(); } catch { }
+        // The framework releases every summon of an unloading plugin itself (PluginSummons.Unload).
+    }
+
+    // PERSON "+ Summon": show → front → centre on Photo Studio (WindowCenterer, house open).
+    private void OpenSummonWindow()
+    {
+        if (_sumWin == null || _sumCenterer == null) return;
+        _sumTextKey = null;   // rebuild the texts for this open
+        SumUiTick();
+        _sumCenterer.OpenCentred();
+    }
+
+    private void CloseSummonWindow()
+    {
+        try { _sumCenterer?.Stop(); } catch { }
+        _sumWin?.SetVisible(false);
+    }
+
+    /// <summary>Whether a summon id still stands ready (the posing "seen" check — a summon has no entity transform).</summary>
+    private bool SummonReady(EntityId id) => _services.Summons.Find(id) is { State: SummonState.Ready };
+
+    /// <summary>Reset scene: every summon goes (posing targets first — the framework releases them in that order).</summary>
+    private void ReleaseSummons()
+    {
+        if (_services.Summons.Summoned.Count > 0) _services.Summons.ReleaseAll();
+    }
+
+    /// <summary>From OnPosingChanged: a summon selected before its pose target stood (the camera could not find it yet)
+    /// becomes the orbit subject once the target is ready.</summary>
+    private void SummonCameraCatchUp()
+    {
+        var s = _posingCtl.Subject;
+        if (_freeCam.Active && SummonIds.IsSummon(s) && _freeCam.Subject != s) _selection.Select(s);
+    }
+
+    // ── per frame: a clock add; the 4 Hz text tick only while the window shows ──────────────────────────────────────
+    private void TickSummons(float dt)
+    {
+        _sumClock += dt;
+        if (_sumWin is not { IsShown: true }) return;
+        _sumTickIn -= dt;
+        if (_sumTickIn > 0f) return;
+        _sumTickIn = SumTickSec;
+        SumUiTick();
+    }
+
+    // ── search ────────────────────────────────────────────────────────────────────────────────────────────────────
+    private void SumSearch()
+    {
+        string q = _sumQuery.Trim();
+        if (q.Length == 0 || !SumCanSearch) return;
+        DetachSumSearch();
+        _sumAsked = q;
+        _sumFailFor = null;
+        _sumScrollReset = true;
+        var s = _services.Summons.Search(q);
+        if (s == null) { SumSetFind(SumFind.Failed); return; }
+        _sumSearch = s;
+        s.Changed += _onSumSearchChanged;
+        OnSumSearchChanged();   // Cooldown answers at once; Searching otherwise
+    }
+
+    private void OnSumSearchChanged()
+    {
+        var s = _sumSearch;
+        if (s == null) return;
+        SumSetFind(s.State switch
+        {
+            SummonSearchState.Searching => SumFind.Searching,
+            SummonSearchState.Found => SumFind.Found,
+            SummonSearchState.NoneFound => SumFind.NoneFound,
+            SummonSearchState.Cooldown => SumFind.Cooldown,
+            _ => SumFind.Failed,
+        });
+        if (s.State != SummonSearchState.Searching) s.Changed -= _onSumSearchChanged;   // answers once
+        _sumScrollReset = true;
+    }
+
+    private void SumSetFind(SumFind f)
+    {
+        _sumFind = f;
+        _sumTextKey = null;
+        SumUiTick();
+        _sumWin?.MarkDirty();
+    }
+
+    private void DetachSumSearch()
+    {
+        if (_sumSearch != null) _sumSearch.Changed -= _onSumSearchChanged;
+        _sumSearch = null;
+    }
+
+    // ── summon ────────────────────────────────────────────────────────────────────────────────────────────────────
+    private void SumSummon(SummonMatch m)
+    {
+        if (!SumCanSummon) return;
+        // One-Qeno rule: they are already posed here as a photo copy → select that person, no summon.
+        var real = new EntityId((m.CharId << 16) | PlayerUuidType);
+        if (_posingCtl.IsPosed(real)) { SumSelect(real, m.Name, SumNote.Already); return; }
+        var list = _services.Summons.Summoned;
+        for (int i = 0; i < list.Count; i++)
+            if (list[i].CharId == m.CharId && list[i].State == SummonState.Ready) { SumSelect(list[i].Id, m.Name, SumNote.Already); return; }
+
+        var h = _services.Summons.Summon(m.CharId, SumOptions(list.Count));
+        if (h == null)
+        {
+            SumSetNote(list.Count >= SummonOptions.MaxSummons ? SumNote.Full : SumNote.Unavailable, m.Name);
+            return;
+        }
+        _sumPending = h;
+        _sumPendingFor = m;
+        _sumFailFor = null;
+        h.StateChanged += _onSumState;
+        OnSumState();   // Unique may hand back one that is already loading / ready
+        if (_sumPending != null) SumSetNote(SumNote.Loading, m.Name);
+    }
+
+    // Beside you, facing your way: 1.2 m right, 1.2 m left, 2.4 m right… by how many are out (prototype: "placed beside you").
+    private SummonOptions SumOptions(int already)
+    {
+        var o = new SummonOptions { Unique = true, HideReal = true, SceneBound = true };
+        if (!_services.EntityTransforms.TryGetTransform(_services.CombatSnapshot.LocalEntityId, out var at, out var yaw)) return o;
+        float side = already % 2 == 0 ? 1f : -1f, d = SumBesideM * (already / 2 + 1) * side;
+        float rad = yaw * (MathF.PI / 180f);   // facing (sin, cos) in XZ; right = (cos, −sin)
+        return o with { At = new Position3D(at.X + MathF.Cos(rad) * d, at.Y, at.Z - MathF.Sin(rad) * d), Yaw = yaw };
+    }
+
+    private void OnSumState()
+    {
+        var h = _sumPending;
+        if (h == null) return;
+        var m = _sumPendingFor;
+        switch (h.State)
+        {
+            case SummonState.Ready:
+                DetachSumPending();
+                _sumDoneFor = m;
+                _sumDoneAt = _sumClock;
+                SumSelect(h.Id, h.Name.Length > 0 ? h.Name : m?.Name ?? "", SumNote.Done);
+                break;
+            case SummonState.Failed:
+            case SummonState.Released:
+                DetachSumPending();
+                if (h.State == SummonState.Failed)
+                {
+                    _sumFailFor = m;
+                    if (!string.IsNullOrEmpty(h.FailReason)) _services.Log.Warning("[PhotoStudio] summon failed: " + h.FailReason);
+                    SumSetNote(SumNote.Failed, m?.Name ?? "");
+                }
+                else SumSetNote(SumNote.None, "");
+                break;
+        }
+    }
+
+    private void DetachSumPending()
+    {
+        if (_sumPending != null) _sumPending.StateChanged -= _onSumState;
+        _sumPending = null;
+        _sumPendingFor = null;
+    }
+
+    // The same controller path as a picker pick (Plugin.PersonPicker.cs SelectPickedPerson).
+    private void SumSelect(EntityId id, string name, SumNote note)
+    {
+        _posePicker?.Invalidate();
+        _lightsPicker?.Invalidate();
+        _posingCtl.Select(id);
+        _panelWin.MarkDirty();
+        SumSetNote(note, name);
+    }
+
+    private void SumSetNote(SumNote note, string name)
+    {
+        _sumNote = note;
+        _sumNoteName = name;
+        _sumNoteAt = _sumClock;
+        _sumTextKey = null;
+        SumUiTick();
+        _sumWin?.MarkDirty();
+    }
+
+    // A summon landed, failed or left (here, Reset scene, scene end): re-list both pickers now, not at the next 1 s read.
+    private void OnSummonsChanged()
+    {
+        _posePicker?.Invalidate();
+        _lightsPicker?.Invalidate();
+        _panelWin?.MarkDirty();
+        _sumTextKey = null;
+        if (_sumWin is { IsShown: true }) { SumUiTick(); _sumWin.MarkDirty(); }
+    }
+}

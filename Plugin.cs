@@ -57,6 +57,7 @@ public sealed partial class Plugin : IStellarPlugin
         StartScene();                            // Plugin.Scene.cs — the freeze + posing lifetime (outlives the free camera)
         StartFreeCamera();                       // Plugin.FreeCam.cs
         StartPosing();                           // Plugin.Posing.cs — needs the free camera session + settings
+        StartSummons();                          // Plugin.Summon.cs — Pose › PERSON "+ Summon" (fw 2.38 ISummons)
         _look = new LookController(services.RenderLook);
         _look.SetPinned(_settings.Pinned);
         _presets = new PresetStore(new DataStorePresetFiles(services.Data), m => services.Log.Warning(m));
@@ -99,6 +100,7 @@ public sealed partial class Plugin : IStellarPlugin
         _motionStudio.Dispose();   // its tile, windows, hotkeys, dancers and clips (independent of the studio below)
         StopFreeCamera();   // camera, shield, look-at and hides go first (spec § 7)
         StopPosing();
+        StopSummons();          // Plugin.Summon.cs — handlers off (the framework releases this plugin's summons itself)
         StopSpecificPeople();   // Plugin.Section.HidePeople.cs — everyone listed shows again
         StopLights();       // Plugin.Lights.cs — the scene's Dispose below removes the lamps and restores the people
         StopScene();        // Plugin.Scene.cs — unfreezes and resets every posed person (the scene ends on unload)
@@ -133,6 +135,7 @@ public sealed partial class Plugin : IStellarPlugin
         TickLampMarkers();                       // Plugin.LampMarkers.cs — one projection per lamp while shown                        // Plugin.FrameGuide.cs — (re)builds only when shape/toggle/canvas change
         TickSpecificPeople();                    // Plugin.Section.HidePeople.cs — 1 Hz distances while the Hide section shows
         TickPosing(dt);                          // Plugin.Posing.cs — follows a person's own running emote (~10 Hz)
+        TickSummons(dt);                         // Plugin.Summon.cs — 4 Hz texts only while the Summon window shows
         TickLightsSave(dt);                      // Plugin.Lights.cs — saves Light people once its slider settles
         TickSelfTest(dt);
         TickPosingSelfTest(dt);

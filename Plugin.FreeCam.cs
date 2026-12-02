@@ -102,9 +102,9 @@ public sealed partial class Plugin
     {
         var fw = _services.Framework;
         var scale = fw.CanvasWidth > 0 ? (float)fw.ScreenWidth / fw.CanvasWidth : 1f;
-        _interactiveWins ??= new[] { _panelWin, _helpPop!, _dockedWin, _toastWin };
+        _interactiveWins ??= new[] { _panelWin, _helpPop!, _dockedWin, _toastWin, _sumWin! };
         foreach (var w in _interactiveWins)
-            if (w.IsShown && UiHitTest.Contains(w.Rect, x, y, scale)) return true;
+            if (w != null && w.IsShown && UiHitTest.Contains(w.Rect, x, y, scale)) return true;
         return false;
     }
 

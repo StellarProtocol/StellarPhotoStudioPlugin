@@ -119,6 +119,9 @@ internal sealed class PosingController
     {
         if (person.IsNone || person == Subject) return;
         Adopt(person);
+        // A summon (fw 2.38) has no game entity: the camera / freeze centre can only find it through its pose target's
+        // visible position, so open the target now (the framework poses a summon on its own model — no copy, no slot).
+        if (SummonIds.IsSummon(person)) TouchForFile();
         _host.SetSubject(person);
     }
 
@@ -162,7 +165,8 @@ internal sealed class PosingController
     {
         if (s == Subject) return;
         Subject = s;
-        if (!s.IsNone && !_known.ContainsKey(s.Value))
+        // NearbyPeople never lists a summon (fw 2.38): skip the two people reads that could not find it.
+        if (!s.IsNone && !SummonIds.IsSummon(s) && !_known.ContainsKey(s.Value))
         {
             Remember(_posing.NearbyPeople(PeopleRadius));
             if (!_known.ContainsKey(s.Value)) Remember(_posing.NearbyPeople(SubjectSearchRadius));

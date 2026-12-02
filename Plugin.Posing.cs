@@ -21,7 +21,8 @@ public sealed partial class Plugin
     private void StartPosing()
     {
         StartSceneSelection();   // Plugin.Scene.cs — needs the free camera session
-        _isSeen = _selection.IsSeen;
+        // A summon (fw 2.38) has no entity transform: it is "seen" while it stands ready (Plugin.Summon.cs).
+        _isSeen = id => SummonIds.IsSummon(id) ? SummonReady(id) : _selection.IsSeen(id);
         _posingCtl = new PosingController(_services.Posing,
             new PosingHost(() => _freeCam.Subject, _selection.Select, OnPoseResult, () => _services.CombatSnapshot.LocalEntityId,
                 DescribeAction));
@@ -83,6 +84,7 @@ public sealed partial class Plugin
     private void OnPosingChanged()
     {
         _posingCtl.OnPosingChanged();
+        SummonCameraCatchUp();                   // Plugin.Summon.cs — a summon picked before its target stood: orbit it now
         MmdPrune();                              // Plugin.MmdPose.cs — a released person's pose file comes off
         PruneLitPeople();                       // Plugin.Lights.cs — a lit person whose model left stops counting
         _panelWin.MarkDirty();

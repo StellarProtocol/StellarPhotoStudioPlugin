@@ -37,7 +37,10 @@ public sealed class PersonPickerTests
 
         public Rig() => Picker = new PersonPicker(new PersonPickerPorts(
             _ => { Reads++; return new List<PersonInfo>(People); }, () => new EntityId(1), () => Subject, () => Known,
-            () => "Far?", () => false, r => Subject = r.Id, id => Marked.Contains(id.Value), () => Now, new Text()));
+            () => "Far?", () => false, r => Subject = r.Id, id => Marked.Contains(id.Value), () => Now, new Text(),
+            () => Summons));
+
+        public readonly List<ISummonedInfo> Summons = new();
 
         public string Caption() => Picker.Caption();
 
@@ -155,5 +158,34 @@ public sealed class PersonPickerTests
     {
         var r = new Rig { Subject = new EntityId(2) };
         Assert.Same(r.Caption(), r.Caption());
+    }
+
+    private sealed record Summon(EntityId Id, long CharId, string Name, SummonState State, string? FailReason = null) : ISummonedInfo;
+
+    // Summoned people (fw 2.38, approved prototype ps-summon-player.html): after the nearby people, ready ones only, no
+    // distance; a selected summon is never re-listed as a "far pick" after you.
+    [Fact]
+    public void Ready_summons_follow_the_nearby_people_and_can_be_selected()
+    {
+        var qeno = new Summon(SummonIds.FromSerial(1), 77, "Qeno", SummonState.Ready);
+        var r = new Rig { Subject = qeno.Id };
+        r.Summons.Add(qeno);
+        r.Summons.Add(new Summon(SummonIds.FromSerial(2), 78, "Aonnml", SummonState.Loading));
+        Assert.Equal(new[] { "You", "Celia 3m", "Mira 6m", "Qeno -1m" }, r.Open());
+        Assert.Equal(3, r.Picker.Selected());
+        Assert.Equal("Qeno", r.Caption());
+    }
+
+    [Fact]
+    public void A_released_summon_leaves_the_list_once_invalidated()
+    {
+        var qeno = new Summon(SummonIds.FromSerial(1), 77, "Qeno", SummonState.Ready);
+        var r = new Rig { Subject = qeno.Id };
+        r.Summons.Add(qeno);
+        Assert.Equal(4, r.Open().Count);
+        r.Summons.Clear();
+        r.Picker.Invalidate();
+        Assert.Equal(new[] { "You", "Celia 3m", "Mira 6m" }, r.Open());
+        Assert.Equal(0, r.Picker.Selected());
     }
 }

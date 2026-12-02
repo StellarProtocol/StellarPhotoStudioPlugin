@@ -64,6 +64,7 @@ public sealed partial class Plugin
         MmdTakeOffAll();   // Plugin.MmdPose.cs — pose files off first (you handed back to idle; copies go with the reset)
         _posingCtl.ForgetPoses();
         _scene.Reset();
+        ReleaseSummons();   // Plugin.Summon.cs — summoned people go with the scene (approved prototype)
     }
 
     private void OnSceneChanged()

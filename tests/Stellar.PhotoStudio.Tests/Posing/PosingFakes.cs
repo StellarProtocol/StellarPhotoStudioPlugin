@@ -63,6 +63,9 @@ internal sealed class FakePosing : IPosing
 
     public bool TryGetVisiblePosition(EntityId person, out Position3D position) => Visible.TryGetValue(person.Value, out position);
 
+    // fw 2.38 IPosedModels (the plugin now compiles against 2.38): no game models in tests.
+    public object? PosedModel(EntityId person) => null;
+
     /// <summary>What each person is doing right now (the game's running action); absent = idle.</summary>
     public readonly Dictionary<long, (int Id, float Moment)> Running = new();
     public int ActionReads;
