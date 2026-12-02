@@ -14,7 +14,7 @@ namespace Stellar.PhotoStudio;
 // arrow is world up; only the free-drag point works on the ground plane and is converted back with ToOffsets.
 internal static class PlaceMath
 {
-    public const double SideMax = 10.0, FwdMax = 10.0, UpMax = 3.0, TurnMax = 180.0;
+    public const double SideMax = 30.0, FwdMax = 30.0, UpMax = 30.0, TurnMax = 180.0;   // copies: ±30 m on every axis (user 12-02)
     public const double SnapStepDeg = 15.0;   // Ctrl on the ring
 
     public static V3 Up => new(0, 1, 0);

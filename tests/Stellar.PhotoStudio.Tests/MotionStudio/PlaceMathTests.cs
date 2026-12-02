@@ -56,10 +56,11 @@ public sealed class PlaceMathTests
     [Fact]
     public void Clamps_hold_the_approved_ranges()
     {
-        Assert.Equal(10, PlaceMath.ClampSide(12.5));
-        Assert.Equal(-10, PlaceMath.ClampFwd(-10.01));
-        Assert.Equal(3, PlaceMath.ClampUp(4));
-        Assert.Equal(-3, PlaceMath.ClampUp(-3.5));
+        Assert.Equal(30, PlaceMath.ClampSide(32.5));
+        Assert.Equal(-30, PlaceMath.ClampFwd(-30.01));
+        Assert.Equal(30, PlaceMath.ClampUp(31));
+        Assert.Equal(25.5, PlaceMath.ClampUp(25.5));
+        Assert.Equal(-30, PlaceMath.ClampUp(-35));
         Assert.Equal(1.25, PlaceMath.ClampSide(1.25));
     }
 
