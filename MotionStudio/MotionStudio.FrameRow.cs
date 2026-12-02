@@ -109,11 +109,19 @@ internal sealed partial class MotionStudio
     }
 
     // ── layout ────────────────────────────────────────────────────────────────────────────────────────────────────
+    // The frame box counts at the live step while playing: a 70 × 28 live box (fw 2.38+, .LiveBox.cs; the field is 28
+    // high) so each new number re-lays-out only the box. The box gets its own raycaster for the field (click / type).
+    private HudElement MpFrameBox()
+    {
+        var input = new InputElement(MpFrameBoxGet, MpFrameBoxSubmit, MpFrBoxW, MpFrameBoxChange)
+            { SingleLine = true, Locked = () => !(MpGroupActive || MsCanPose) };
+        return MsTryBox("ms.frame", input, MpFrBoxW, PillHeight, out var box) ? box : input;
+    }
+
     private HudElement MpFrameRow() => new RowElement(new HudElement[]
     {
         MpFrameStepBtn(0, "‹", -1),
-        new CellElement(new InputElement(MpFrameBoxGet, MpFrameBoxSubmit, MpFrBoxW, MpFrameBoxChange)
-            { SingleLine = true, Locked = () => !(MpGroupActive || MsCanPose) }, Width: MpFrBoxW),
+        new CellElement(MpFrameBox(), Width: MpFrBoxW),
         MpFrameStepBtn(1, "›", +1),
         new TextElement(MpFrameFpsText, Color: () => MutedColor(), NoWrap: true),
         MsFrameHintCell(),   // the state's hint, right-aligned; "✓ Posed at frame N" for ~3 s (MotionStudio.Pause.cs)

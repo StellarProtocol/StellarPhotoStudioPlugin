@@ -144,25 +144,18 @@ internal sealed partial class MotionStudio
     private IDisposable? _mpCamHudToken;
     private VisibilityLayers _mpCamHudLayers;   // resolved once (MpCamHudLayers)
 
-    // GameHud, plus StellarHud only when the RUNNING framework is >= 2.38.0. FrameworkVersion.Value is a `const`, so
-    // reading it directly would bake in the SDK's 2.37.0; reflection's GetRawConstantValue reads the loaded framework
-    // assembly's metadata instead. (On 2.37 the unknown bit would be harmless anyway — SceneVisibilityService only ORs
-    // it into the request and GameVisibilityBackend steps named layers only — but gating keeps the request honest.)
+    // GameHud, plus StellarHud only when the RUNNING framework is >= 2.38.0 (MsFwAtLeast, .LiveBox.cs — reads the loaded
+    // framework's FrameworkVersion, not the SDK's baked-in const). (On 2.37 the unknown bit would be harmless anyway —
+    // SceneVisibilityService only ORs it into the request and GameVisibilityBackend steps named layers only — but gating
+    // keeps the request honest.)
     private VisibilityLayers MpCamHudLayers
     {
         get
         {
             if (_mpCamHudLayers != VisibilityLayers.None) return _mpCamHudLayers;
             var layers = VisibilityLayers.GameHud;
-            try
-            {
-                var raw = typeof(FrameworkVersion).GetField(nameof(FrameworkVersion.Value),
-                    BindingFlags.Public | BindingFlags.Static)?.GetRawConstantValue() as string;
-                var core = raw?.Split('-', '+')[0];
-                if (Version.TryParse(core, out var v) && v >= new Version(2, 38, 0)) layers |= MsStellarHud;
-                _services.Log.Info($"[MpCam] Hide HUD layers: {layers} (framework {raw ?? "?"})");
-            }
-            catch (Exception ex) { _services.Log.Warning($"[MpCam] framework version read: {ApMsg(ex)}"); }
+            if (MsFwAtLeast(2, 38)) layers |= MsStellarHud;
+            _services.Log.Info($"[MpCam] Hide HUD layers: {layers} (framework {_msFwRaw})");
             return _mpCamHudLayers = layers;
         }
     }

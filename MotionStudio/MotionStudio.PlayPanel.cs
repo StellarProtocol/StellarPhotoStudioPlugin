@@ -116,6 +116,30 @@ internal sealed partial class MotionStudio
         return _msHint;
     }
 
+    // ── live cells (.LiveBox.cs) ──────────────────────────────────────────────────────────────────────────────────
+    // Time label: 48 × 28 live box (fw 2.38+) — its changes re-lay-out only the box. Older framework: its own transparent,
+    // fixed-width bubble — a text change inside a BubbleElement re-measures the INNERMOST bubble only; this one's width
+    // never changes, so the PLAY panel's bubble isn't re-measured at every step of the clock (.LiveUi.cs). Either way the
+    // row's 28 px height strut rides in the time cell.
+    private HudElement MsTimeCell()
+    {
+        var row = new RowElement(new HudElement[]
+        {
+            new SpacerElement(0f, PillHeight),
+            new TextElement(MsNowLabel, Color: () => MutedColor(), Width: MsTimeW, NoWrap: true),
+        }, Gap: 0.01f);
+        if (MsTryBox("ms.time", row, MsTimeW, PillHeight, out var box)) return box;
+        return new BubbleElement(row) { FillColor = Transparent, PaddingX = 0f, PaddingY = 0f, MaxWidth = MsTimeW };
+    }
+
+    // Timeline: fills the row's leftover width, 28 high (the row's height), knob centred as before.
+    private HudElement MsSeekSlider()
+    {
+        var slider = new SliderElement(MpFrameGet, MpFrameSet, 0f, 1f, () => MpGroupActive || MsCanPose)
+            { SquareHandle = true, HandleSize = 14f };
+        return MsTryBox("ms.seek", slider, 0f, PillHeight, out var box) ? box : slider;
+    }
+
     // ── layout ────────────────────────────────────────────────────────────────────────────────────────────────────
     private HudElement MsPlayPanel()
     {
@@ -135,19 +159,10 @@ internal sealed partial class MotionStudio
             }, Gap: MpRowGap),
             new RowElement(new HudElement[]
             {
-                // Its own transparent, fixed-width bubble: a text change inside a BubbleElement re-measures the
-                // INNERMOST bubble only; this one's width never changes, so the PLAY panel's bubble isn't re-measured
-                // at every step of the clock (.LiveUi.cs). Invisible: no fill, no padding, same 48 × 28 box.
-                new CellElement(new BubbleElement(new RowElement(new HudElement[]
-                {
-                    new SpacerElement(0f, PillHeight),   // the row's height strut rides in the time cell
-                    new TextElement(MsNowLabel, Color: () => MutedColor(), Width: MsTimeW, NoWrap: true),
-                }, Gap: 0.01f))
-                {
-                    FillColor = Transparent, PaddingX = 0f, PaddingY = 0f, MaxWidth = MsTimeW,
-                }, Width: MsTimeW),
-                new CellElement(new SliderElement(MpFrameGet, MpFrameSet, 0f, 1f, () => MpGroupActive || MsCanPose)
-                    { SquareHandle = true, HandleSize = 14f }, Weight: 1f),
+                new CellElement(MsTimeCell(), Width: MsTimeW),
+                // Live box (fw 2.38+, .LiveBox.cs): the knob step re-batches only the box. The box brings its own
+                // raycaster for the slider; the drop → seek is read from the mouse button (.Seek.cs), not the UI.
+                new CellElement(MsSeekSlider(), Weight: 1f),
                 new CellElement(new TextElement(MsLenLabel, Color: () => MutedColor(), Width: MsTimeW, Align: TextAlign.Right,
                     NoWrap: true), Width: MsTimeW),
             }, Gap: MpRowGap),

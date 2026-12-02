@@ -16,7 +16,9 @@ namespace Stellar.PhotoStudio;
 // apply, at most MsLiveHz times a second (one re-layout per step, not one per value); (2) the knob also moves only when it
 // would move ≥ 1 px; (3) the time label sits in its own transparent fixed-width bubble (.PlayPanel.cs) — that tiny bubble
 // re-measures, its width never changes, so the PLAY panel's bubble is never dirtied; (4) the header line is rebuilt in
-// the same apply as the label (MsLiveStatus), not on the 10 Hz tick that may land one apply later.
+// the same apply as the label (MsLiveStatus), not on the 10 Hz tick that may land one apply later. (5) fw 2.38+: the
+// four readouts this clock writes (time label, timeline slider, frame box, header status) sit in LiveBoxElements
+// (.LiveBox.cs), so a step re-lays-out / re-batches only those boxes, never the window — on 2.37 (1)–(4) still apply.
 // The dancers, faces, music and camera never read this: they keep the exact clock (MpSharedT) every frame.
 internal sealed partial class MotionStudio
 {
