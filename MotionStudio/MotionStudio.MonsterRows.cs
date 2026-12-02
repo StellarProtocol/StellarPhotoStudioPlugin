@@ -6,7 +6,7 @@ namespace Stellar.PhotoStudio;
 // "Add monster" MONSTERS panel (MotionStudio.MonsterWindow.cs): a VirtualList of 40 px tiles + 2 px gap, 5 rows of
 // height (208), scrolling past 5 — the Clone player MATCHES list (.CloneRows.cs) without the avatar. Row = bold name (most
 // common MonsterTable Name of the body) over a muted "Body <ModelID> · N names ·" + the tag (weighted cell) and a 72 px
-// "Add" pill (first row Primary, the rest Neutral on the tile).
+// "Add" pill (Primary on every row, user decision 2026-12-02, as Clone player).
 // Tag (house tag chip like Death Recap's, 16 px, bold 11 on an ~15 % wash): Dances (green) / Beast · stands up | four legs
 // (amber, follows the SEARCH Beasts switch — addendum BEAST POSE SWITCH) /
 // Moves partly (amber, addendum MOVES PARTLY: some bones match, no full body) /
@@ -137,8 +137,6 @@ internal sealed partial class MotionStudio
             new TextElement(() => MpmRowNoteText(i), Color: () => MpmRowNoteColor(i), NoWrap: true, FontSize: 11) { Ellipsize = true }),
     }, Gap: 0.01f);
 
-    private ColorRgba MpmTileNeutralText() => EnsureContrast(TextColor(), MpTileDdFill(), PillMinContrast);
-
     private string MpmAddLabel(int i) =>
         MpMonBusy && _mpMon?.Body is { } b && MpmRowAt(i) is { } r && b.ModelId == r.ModelId ? "…" : L("ms.mon.add");
 
@@ -151,9 +149,7 @@ internal sealed partial class MotionStudio
     {
         const float w = MpmAddW - MpPillInset;   // label box: a house pill is label + 24
         return new ConditionalElement(() => MpmCanAdd && MpmRowAt(i) != null && MpmRowTag(i) != MpmTag.Cant,
-            new ConditionalElement(() => _mpmOffset + i == 0,
-                PrimaryButton(() => L("ms.mon.add"), () => MpmAddRow(i), w),
-                PillButton(() => L("ms.mon.add"), MpTileDdFill, MpmTileNeutralText, () => MpmAddRow(i), w)),
+            PrimaryButton(() => L("ms.mon.add"), () => MpmAddRow(i), w),   // every row Primary (user 2026-12-02)
             RecessedButton(() => MpmAddLabel(i), TileColor, w));
     }
 
