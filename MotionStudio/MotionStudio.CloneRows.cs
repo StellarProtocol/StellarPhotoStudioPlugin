@@ -6,7 +6,7 @@ namespace Stellar.PhotoStudio;
 // "Clone player" MATCHES panel (MotionStudio.CloneWindow.cs): a VirtualList of 44 px tiles + 2 px gap, 5 rows of
 // height (228), scrolling past 5. Row = 36 px avatar (MotionStudio.CloneAvatar.cs) · bold name over a muted
 // "UID <showId> · <class> · Lv <n>" (weighted cell, both
-// ellipsized) + a 72 px "Add" pill (first match Primary, the rest Neutral on the tile). The pill turns recessed "…" on the
+// ellipsized) + a 72 px "Add" pill (Primary on every row, user decision 2026-12-02). The pill turns recessed "…" on the
 // row being added and recessed "Add" everywhere while another add runs, the stage is full, or the group loads. Feedback by
 // match identity (a new search or a scroll never moves it to another row): added → tile green ~1 s and the sub-line
 // "Added as Copy N" ~3 s; failed → red sub-line until the next add or search.
@@ -79,9 +79,6 @@ internal sealed partial class MotionStudio
     private ColorRgba MpcRowFill(int i) =>
         MpcRowDone(i, MpcAddedFlashSec) ? Over(StatusOn with { A = 0.22f }, TileColor()) : TileColor();
 
-    // Neutral composed on the TILE (as the STAGE row controls, MpTileDdFill) — Neutral-on-panel reads off on a tile.
-    private ColorRgba MpcTileNeutralText() => EnsureContrast(TextColor(), MpTileDdFill(), PillMinContrast);
-
     private string MpcAddLabel(int i)
     {
         var j = _mpCloneJob;
@@ -97,9 +94,7 @@ internal sealed partial class MotionStudio
     {
         const float w = MpcAddW - MpPillInset;   // label box: a house pill is label + 24
         return new ConditionalElement(() => MpcCanAdd && MpcRowAt(i) != null,
-            new ConditionalElement(() => _mpcOffset + i == 0,
-                PrimaryButton(() => L("ms.clone.add"), () => MpcAddRow(i), w),
-                PillButton(() => L("ms.clone.add"), MpTileDdFill, MpcTileNeutralText, () => MpcAddRow(i), w)),
+            PrimaryButton(() => L("ms.clone.add"), () => MpcAddRow(i), w),   // every row Primary (user 2026-12-02)
             RecessedButton(() => MpcAddLabel(i), TileColor, w));
     }
 

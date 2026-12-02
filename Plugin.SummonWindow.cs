@@ -13,8 +13,8 @@ namespace Stellar.PhotoStudio;
 //   SEARCH       "name or UID · only you see them": input (Enter searches) + Primary "Search" (84 px; recessed "Wait N s"
 //                during the game's search cooldown, recessed while a search is out)
 //   MATCHES      "names can repeat: check UID": 44 px tiles — 36 px rounded portrait (ISummonSearch.Portrait, a pulsing
-//                tile while it loads) · bold name over muted "UID · class · Lv" · 84 px "Summon" (first row Primary;
-//                recessed "…" on the row being summoned, recessed elsewhere meanwhile). 5 rows high, scrolls past 5; an
+//                tile while it loads) · bold name over muted "UID · class · Lv" · 84 px "Summon" (Primary on every
+//                row; recessed "…" on the row being summoned, recessed elsewhere meanwhile). 5 rows high, scrolls past 5; an
 //                empty / searching / nothing found / cooldown / failed message fills the same height.
 // Feedback by match identity: summoned → tile green ~1 s + "Summoned · selected" ~3 s; failed → red sub-line.
 // Texts are rebuilt only when what they show (or the language) changes — every row Func hands back cached strings.
@@ -217,9 +217,8 @@ public sealed partial class Plugin
     {
         Func<bool> en = () => SumCanSummon && SumRowAt(i) != null;
         const float label = SumPillW - 2f * PillPadX;
-        return new ConditionalElement(() => _sumOffset + i == 0,
-            Pill(PillKind.Primary, () => SumPillLabel(i), () => SumRowClick(i), label, en, TileColor),
-            Pill(PillKind.Neutral, () => SumPillLabel(i), () => SumRowClick(i), label, en, TileColor));
+        // Every row Primary (user decision 2026-12-02); disabled / "…" stays the recessed twin via en.
+        return Pill(PillKind.Primary, () => SumPillLabel(i), () => SumRowClick(i), label, en, TileColor);
     }
 
     // Pool element = Column[44 px tile, 2 px spacer] (a VirtualList slot stretches its child, so the gap is part of it).

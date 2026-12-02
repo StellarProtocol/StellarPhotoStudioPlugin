@@ -11,7 +11,7 @@ namespace Stellar.PhotoStudio;
 //   SEARCH       "name or UID · only you see the copy": text input (Enter searches) + Primary "Search" pill (84 px;
 //                recessed "Wait N s" while the game's search cooldown runs, recessed while a search is out)
 //   MATCHES      "names can repeat: check UID": 40 px rows (bold name over muted "UID <showId> · <class> · Lv <n>") +
-//                72 px "Add" (first row Primary, others Neutral) — MotionStudio.CloneRows.cs. 5 rows of height, scrolls
+//                72 px "Add" (Primary on every row) — MotionStudio.CloneRows.cs. 5 rows of height, scrolls
 //                past 5; an empty / searching / nothing-found message fills the same height.
 // States: empty · searching · nothing found · cooldown · adding ("…") · added (row green ~1 s, "Added as Copy N", header
 // ~3 s) · stage full (Add recessed + header) · failed (red sub-line). The add itself: MotionStudio.Clone.cs.
