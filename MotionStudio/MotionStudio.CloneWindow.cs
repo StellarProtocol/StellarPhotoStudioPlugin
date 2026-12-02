@@ -6,7 +6,7 @@ using Stellar.Abstractions.Services;
 namespace Stellar.PhotoStudio;
 
 // "Clone player" child window (experiment.cloneplayer) — approved addendum CLONE PLAYER 2026-11-18
-// (_scratch\prototypes\motion-player-clone-player.html). 400 px, opened from the STAGE "Add player…" pill centred on the
+// (_scratch\prototypes\motion-player-clone-player.html). 440 px, opened from the STAGE "Add player…" pill centred on the
 // Motion Studio and in front (WindowCenterer.OpenCentred, house rule):
 //   ToolHeader   40 px accent tile + pre-drawn "clone" glyph (tools/icons/gen-motionstudio-icons.py), "Clone player", status
 //   SEARCH       "name or UID · only you see the copy": text input (Enter searches) + Primary "Search" pill (84 px;
@@ -28,12 +28,12 @@ internal sealed partial class MotionStudio
 {
     private enum MpcFindState { Idle, Searching, Found, NoneFound, Cooldown, Error }
 
-    private const float MpcW = 400f;
-    private const float MpcInnerW = MpcW - 24f - 20f;   // 356: window − 2×12 GlassMenu body inset − 2×10 SectionPanel padding
+    private const float MpcW = 440f;   // 400 → 440 with PS Summon player (user 2026-12-02): long names + UID line
+    private const float MpcInnerW = MpcW - 24f - 20f;   // 396: window − 2×12 GlassMenu body inset − 2×10 SectionPanel padding
     // Search pill 70 → 84: "Wait 10 s" / "Search" run ~1.3–1.6× longer in th / fil / id ("Maghanap", "Tunggu 10 d").
     // Add 58 → 72: "Tambah" / "Idagdag" / "เพิ่ม" need ~50 px of bold-13 label (house pill = label + 24).
     private const float MpcSearchW = 84f, MpcAddW = 72f;
-    private const float MpcInputW = MpcInnerW - MpcSearchW - MpRowGap;   // 264
+    private const float MpcInputW = MpcInnerW - MpcSearchW - MpRowGap;   // 304
     private const float MpcAddedFlashSec = 1f, MpcAddedNoteSec = 3f;
 
     private IWindowControl? _mpcWindow;

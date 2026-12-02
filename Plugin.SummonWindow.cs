@@ -5,7 +5,7 @@ using Stellar.Abstractions.Services;
 namespace Stellar.PhotoStudio;
 
 // "Summon player" window (approved prototype ps-summon-player.html § 2 — the Motion Studio "Clone player" window's look,
-// MotionStudio.CloneWindow.cs / .CloneRows.cs, in Photo Studio's own house kit). 400 px, opened from
+// MotionStudio.CloneWindow.cs / .CloneRows.cs, in Photo Studio's own house kit). 440 px, opened from
 // Pose › PERSON "+ Summon" centred on Photo Studio and in front (WindowCenterer.OpenCentred):
 //   ToolHeader   40 px accent tile + Motion Studio's pre-drawn "clone" people glyph (Resources/motion/clone-<size>.png —
 //                not in the icons/<size>/ index; a second EmbeddedResource of the same file is NETSDK1022), "Summon player",
@@ -21,8 +21,8 @@ namespace Stellar.PhotoStudio;
 public sealed partial class Plugin
 {
     private const string SummonWindowId = "photostudio.summon";
-    private const float SumW = 400f;
-    private const float SumInnerW = SumW - 24f - 20f;          // 356: window − 2×12 GlassMenu inset − 2×10 panel padding
+    private const float SumW = 440f;   // 400 → 440 (user 2026-12-02): room for long names + "UID · class · Lv"
+    private const float SumInnerW = SumW - 24f - 20f;          // 396: window − 2×12 GlassMenu inset − 2×10 panel padding
     private const float SumPillW = 84f;                        // "Wait 10 s" / "Ipatawag" / "Panggil" fit (label 60)
     private const float SumInputW = SumInnerW - SumPillW - RowGap;
     private const float SumRowH = 44f, SumRowGap = 2f, SumRowPitch = SumRowH + SumRowGap;
