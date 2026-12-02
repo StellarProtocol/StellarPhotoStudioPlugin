@@ -65,6 +65,8 @@ internal sealed partial class MotionStudio
         public string RigHash = "";    // the rig its clip was converted on at the last Play all (MotionStudio.Rigs.cs)
         public MpPlace? Place;         // Place mode anchor + offsets (MotionStudio.Place.cs); lives and dies with the copy
         public bool UiAddLine;         // card: "+ Add a file" was clicked → an empty layer line waits for a pick (.DancerLines.cs)
+        public long IdleClip;          // Ghost dancer: the game idle clip root its L0 played when it landed (0 = none), its
+        public int IdleLen; public ulong IdleHash;   // blob header Length + Hash then — Stop replays it (.ReleaseIdle.cs)
     }
 
     private readonly MpDancer?[] _mpDancers = new MpDancer?[MpSlots];   // [0] = You (always), [1..20] = copies, packed

@@ -190,6 +190,7 @@ internal sealed partial class MotionStudio
             // A running game emote/action would fight our clip: end it first (once per group; a failed lay that
             // retries next tick doesn't re-clear). MotionStudio.ActionClear.cs.
             if (!d.ActCleared) MpClearGameAction(d, d.IsYou ? "You, first pose" : "copy, first pose", idle: false);
+            if (d.Ghost != 0 && d.IdleClip == 0) MpIdleSnap(d, "first lay");   // landing read found none: still idle now
             if (!MpPlayOn(d.Clip!.Clip, d.Uid, _mpPlayLayer, MpEnterFade, 0f, norm, quiet: false, setLayer: true)) return;
             d.Laid = true;
             d.LastNorm = norm;

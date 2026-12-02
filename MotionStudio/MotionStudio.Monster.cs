@@ -252,6 +252,7 @@ internal sealed partial class MotionStudio
         _mpMon = null;   // the stage owns it now (✕ / Remove copies / logout recycle it as a ghost)
         MpStageAppended();
         if (MpVisReady()) MpVisApply(j.Model, d.Uid, hideWeapon: false);
+        MpIdleSnap(d, "landed");   // its game idle clip, before anything of ours is laid (Stop replays it, .ReleaseIdle.cs)
         _mpGhostShowNext = MpNow + MpGhostShowEvery;
         MpPartRecalc();
         MpStatusDirty();
