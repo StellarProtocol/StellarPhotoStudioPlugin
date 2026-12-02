@@ -40,7 +40,29 @@ internal sealed class FakePoseTarget : IPoseTarget
         set { _yaw = value; Calls.Add($"yaw {value.ToString("0", CultureInfo.InvariantCulture)}"); }
     }
 
-    public void Reset() { Calls.Add("reset"); State = PoseTargetState.Idle; }
+    public void Reset() { Calls.Add("reset"); State = PoseTargetState.Idle; Placement = PosePlacement.None; }
+
+    // fw 2.38 IPosePlacement (a base of IPoseTarget): placement, the keep-the-copy reset, IsCopy.
+    public PoseResult PlaceResult = PoseResult.Applied;
+    public bool Copy { get; set; }
+    public PosePlacement Placement { get; private set; }
+    public bool IsCopy => Copy && State == PoseTargetState.Ready;
+
+    public PoseResult SetPlacement(float side, float forward, float height)
+    {
+        Calls.Add($"place {N(side)},{N(forward)},{N(height)}");
+        if (PlaceResult is PoseResult.Applied or PoseResult.Loading) Placement = new PosePlacement(side, forward, height);
+        return PlaceResult;
+    }
+
+    /// <summary>Like the framework: keeps a Ready target (Ready stays Ready), else the full reset (Idle).</summary>
+    public void ResetPose()
+    {
+        Calls.Add("resetPose");
+        if (State != PoseTargetState.Ready) State = PoseTargetState.Idle;
+        Placement = PosePlacement.None;
+        _yaw = 0f;
+    }
 }
 
 internal sealed class FakePosing : IPosing
