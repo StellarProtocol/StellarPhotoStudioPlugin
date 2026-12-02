@@ -775,7 +775,7 @@
   "ms.mon.failSub": "Hindi ma-load ang halimaw na ito · subukan ulit",
   "pz.src.game": "Laro",
   "pz.src.mmd": "Mga MMD file",
-  "pz.help.mmd": "Mga pose mula sa MMD file: ang mga .vmd at .vpd file sa poses folder ng Photo Studio (stellar\\plugindata\\photostudio\\poses; nagiging grupo ang mga subfolder). Kapag pumili ka ng isa, agad na napo-pose ang napiling tao — ikaw, o ang kopya ng ibang player. Nananatili ang pose na may iisang frame; umuulit ang gumagalaw na .vmd, at pinipili ng Sandali ang frame. Gumagana pa rin ang Ekspresyon, Ulo at mata, at Iikot. Katawan lang: hindi ginagamit ang mga face key sa file.",
+  "pz.help.mmd": "Mga pose mula sa MMD file: ang mga .vmd at .vpd file sa poses folder ng Photo Studio (stellar\\plugindata\\stellar.photostudio.data\\poses; nagiging grupo ang mga subfolder). Kapag pumili ka ng isa, agad na napo-pose ang napiling tao — ikaw, o ang kopya ng ibang player. Nananatili ang pose na may iisang frame; umuulit ang gumagalaw na .vmd, at pinipili ng Sandali ang frame. Gumagana pa rin ang Ekspresyon, Ulo at mata, at Iikot. Katawan lang: hindi ginagamit ang mga face key sa file.",
   "pz.mmd.search": "Maghanap ng pose…",
   "pz.mmd.empty": "Walang pose file · Buksan ang folder",
   "pz.mmd.refresh": "I-refresh",

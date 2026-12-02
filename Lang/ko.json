@@ -775,7 +775,7 @@
   "ms.mon.failSub": "이 몬스터를 불러오지 못했습니다 · 다시 시도하세요",
   "pz.src.game": "게임",
   "pz.src.mmd": "MMD 파일",
-  "pz.help.mmd": "MMD 파일의 포즈: Photo Studio poses 폴더(stellar\\plugindata\\photostudio\\poses, 하위 폴더는 그룹이 됩니다)에 있는 .vmd와 .vpd 파일입니다. 하나를 고르면 선택한 사람(나 또는 다른 플레이어의 사본)에게 바로 적용됩니다. 1프레임 포즈는 그대로 유지되고, 움직이는 .vmd는 반복 재생되며 순간으로 프레임을 고릅니다. 표정, 머리와 눈, 회전은 그대로 사용할 수 있습니다. 몸만 적용: 파일의 얼굴 키는 사용하지 않습니다.",
+  "pz.help.mmd": "MMD 파일의 포즈: Photo Studio poses 폴더(stellar\\plugindata\\stellar.photostudio.data\\poses, 하위 폴더는 그룹이 됩니다)에 있는 .vmd와 .vpd 파일입니다. 하나를 고르면 선택한 사람(나 또는 다른 플레이어의 사본)에게 바로 적용됩니다. 1프레임 포즈는 그대로 유지되고, 움직이는 .vmd는 반복 재생되며 순간으로 프레임을 고릅니다. 표정, 머리와 눈, 회전은 그대로 사용할 수 있습니다. 몸만 적용: 파일의 얼굴 키는 사용하지 않습니다.",
   "pz.mmd.search": "포즈 검색…",
   "pz.mmd.empty": "포즈 파일 없음 · 폴더 열기",
   "pz.mmd.refresh": "새로 고침",

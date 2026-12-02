@@ -10,7 +10,7 @@ using Stellar.PhotoStudio.Posing;
 namespace Stellar.PhotoStudio;
 
 // POSE panel "MMD files" (approved prototype _scratch\prototypes\ps-mmd-pose.html) — the panel half: the pose-files folder
-// <game>\stellar\plugindata\photostudio\poses (made on first use), its worker scan, and the per-person flow. The engine half
+// <game>\stellar\plugindata\stellar.photostudio.data\poses (made on first use), its worker scan, and the per-person flow. The engine half
 // (convert → cache → lay on layer 0 → hand back) is Motion Studio's (MotionStudio\MotionStudio.Pose*.cs); the list UI is
 // Plugin.MmdPoseList.cs.
 //
@@ -44,14 +44,8 @@ public sealed partial class Plugin
         public float Since;
     }
 
-    private static readonly Lazy<string> PoseDirLazy = new(() =>
-    {
-        var asmDir = Path.GetDirectoryName(typeof(Plugin).Assembly.Location) ?? "";
-        var root = GameRootLocator.Resolve(AppContext.BaseDirectory, asmDir, Directory.Exists).Path;
-        return Path.Combine(root, "stellar", "plugindata", "photostudio", "poses");
-    });
-
-    private static string PoseDir => PoseDirLazy.Value;
+    // <game>\stellar\plugindata\stellar.photostudio.data\poses — moved there once from plugindata\photostudio\poses (DataFolders.cs).
+    private string PoseDir => _data.Poses;
 
     // Plugin.cs, right after Motion Studio exists.
     private void StartMmdPoses()
@@ -236,6 +230,7 @@ public sealed partial class Plugin
         _mmdScanning = true;
         var cache = new Dictionary<string, (DateTime Mtime, long Size, int Frames)>(_mmdPeekCache, StringComparer.OrdinalIgnoreCase);
         var dir = PoseDir;
+        var moved = _data.Moved;
         var fw = _services.Framework;
         var warn = _services.Log.Warning;
         Task.Run(() =>
@@ -243,6 +238,7 @@ public sealed partial class Plugin
             List<PoseFile> files;
             try
             {
+                moved.Wait();   // the one-time folder move (worker; never faults, done long before a panel opens)
                 Directory.CreateDirectory(dir);
                 files = PoseFiles.List(dir);
                 foreach (var f in files)
@@ -277,7 +273,7 @@ public sealed partial class Plugin
                      && _poseListOpen && PoseEnabled() && InWorld();
         if (_mmdWatch == null)
         {
-            if (!shown) return;   // built on the first show (PoseDir resolves the game root once)
+            if (!shown) return;   // built on the first show
             _mmdWatch = new FolderPoller(new FolderWatch(PoseDir, PoseFiles.IsPoseFile, dirs: false),
                 a => Task.Run(a), _services.Framework.Post);
         }

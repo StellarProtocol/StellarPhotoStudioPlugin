@@ -775,7 +775,7 @@
   "ms.mon.failSub": "Couldn't load this monster · try again",
   "pz.src.game": "Game",
   "pz.src.mmd": "MMD files",
-  "pz.help.mmd": "Poses from MMD files: the .vmd and .vpd files in Photo Studio's poses folder (stellar\\plugindata\\photostudio\\poses; sub-folders become groups). Picking one poses the selected person at once — you, or another player's copy. A one-frame pose is held; an animated .vmd plays in a loop, and Moment picks the frame. Expression, Head and eyes and Rotate still work on top. Body only: face keys in a file are not used.",
+  "pz.help.mmd": "Poses from MMD files: the .vmd and .vpd files in Photo Studio's poses folder (stellar\\plugindata\\stellar.photostudio.data\\poses; sub-folders become groups). Picking one poses the selected person at once — you, or another player's copy. A one-frame pose is held; an animated .vmd plays in a loop, and Moment picks the frame. Expression, Head and eyes and Rotate still work on top. Body only: face keys in a file are not used.",
   "pz.mmd.search": "Search poses…",
   "pz.mmd.empty": "No pose files · Open folder",
   "pz.mmd.refresh": "Refresh",

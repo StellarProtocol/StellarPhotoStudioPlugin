@@ -9,7 +9,7 @@ using Stellar.PhotoStudio.Vmd;
 
 namespace Stellar.PhotoStudio;
 
-// Motion Studio — the motions folder <game>\stellar\plugindata\photostudio\motions\ (created on first use), as SONGS
+// Motion Studio — the motions folder <game>\stellar\plugindata\stellar.photostudio.data\motions\ (created on first use), as SONGS
 // (redesign 2026-12-01): every subfolder = a song, files lying directly in the folder = "Loose files" (Songs/SongLibrary.cs).
 // Listed on the main thread on Refresh / window open (a directory listing, cold). What each file IS — dance / face-lip /
 // camera / music, its length, its first-key arm angle (T-pose hint) and its content fingerprint (song.json rename
@@ -61,15 +61,11 @@ internal sealed partial class MotionStudio
     private ColorRgba _mpOptMuted;
     private int _msListGen;   // bumped on every listing / scan / kind / theme / language change (combo row caches)
 
-    // <game>\stellar\plugindata\photostudio\motions — Photo Studio's own folder (never the Experiment plugin's), created on
-    // first use (refresh / Open folder). The game root comes from the same resolver Plugin.cs uses for the screenshots.
-    private static readonly Lazy<string> MpDirLazy = new(() =>
-    {
-        var asmDir = Path.GetDirectoryName(typeof(MotionStudio).Assembly.Location) ?? "";
-        var root = GameRootLocator.Resolve(AppContext.BaseDirectory, asmDir, Directory.Exists).Path;
-        return Path.Combine(root, "stellar", "plugindata", "photostudio", "motions");
-    });
-    private static string MpDir => MpDirLazy.Value;
+    // <game>\stellar\plugindata\stellar.photostudio.data\motions — in the framework's data folder for Photo Studio (never the
+    // Experiment plugin's), created on first use (refresh / Open folder). Moved there once from the old hand-built
+    // plugindata\photostudio\motions at plugin start (DataFolders.cs).
+    private string MpDir => _data.Motions;
+    private bool _mpRefreshAfterMove;
 
     private MpFile? MpFileAt(int i) => i >= 0 && i < _mpFiles.Count ? _mpFiles[i] : null;
 
@@ -79,6 +75,15 @@ internal sealed partial class MotionStudio
     internal void MpRefresh()
     {
         if (_mpState == MpState.Loading) return;
+        if (!_data.Moved.IsCompleted)
+        {
+            // The one-time folder move still runs (a reload straight into an open window): list once it is done instead of
+            // listing a half-moved folder. One continuation at most.
+            if (_mpRefreshAfterMove) return;
+            _mpRefreshAfterMove = true;
+            _data.Moved.ContinueWith(_ => _services.Framework.Post(() => { _mpRefreshAfterMove = false; MpRefresh(); }));
+            return;
+        }
         var scan = new List<MpFile>();
         var notes = new List<string>();
         List<SongFolder> folders;

@@ -34,6 +34,7 @@ public sealed partial class Plugin : IStellarPlugin
     private IDisposable? _hideAllToken;
     private readonly string _screenshotFolder;
     private readonly string _studioFolder;
+    private readonly DataFolders _data;
 
     public Plugin(IPluginServices services)
     {
@@ -48,6 +49,9 @@ public sealed partial class Plugin : IStellarPlugin
         _studioFolder = Path.Combine(root.Path, "stellar", "photostudio");
         // Not diagnostic spam — a plain, always-on boot line so the resolved path is visible in a normal log.
         services.Log.Info($"[PhotoStudio] game root resolved: {root.Path} (verified={root.Verified})");
+        // Motion Studio motions + MMD poses live in the framework data folder; the one-time move out of the old hand-built
+        // plugindata\photostudio runs on a worker (DataFolders.cs).
+        _data = DataFolders.Start(services.Downloads.DataFolder, root.Path, m => services.Log.Info(m), m => services.Log.Warning(m));
 
         _settings = new StudioSettings(services.Config.GetSection("photostudio"));
         StartScene();                            // Plugin.Scene.cs — the freeze + posing lifetime (outlives the free camera)
@@ -71,7 +75,7 @@ public sealed partial class Plugin : IStellarPlugin
         RunHideAllMigration();                   // Plugin.Hotkeys.cs — spec D7, once per install, before any declare
         DeclareHotkeys();
         RegisterLauncherTile();                  // Plugin.Launcher.cs
-        _motionStudio = new MotionStudio(services);   // MotionStudio\ — own launcher tile + windows (VMD dance player)
+        _motionStudio = new MotionStudio(services, _data);   // MotionStudio\ — own launcher tile + windows (VMD dance player)
         StartMmdPoses();                         // Plugin.MmdPose.cs — POSE panel "MMD files" on Motion Studio's engine
 
         _photoModeAttach = new PhotoModeAttach(services.PhotoMode, SetDockedForGamePhotoMode);

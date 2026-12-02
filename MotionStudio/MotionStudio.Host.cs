@@ -12,7 +12,7 @@ namespace Stellar.PhotoStudio;
 // Its own class (not a Plugin partial) so its house-style helpers and ~300 private members never collide with Photo
 // Studio's; Plugin.cs only constructs and disposes it. It owns: a SECOND launcher tile ("Motion Studio", fixed pin
 // identity, localized display), its windows, its unbound hotkeys, its config keys (motionstudio_* in the "photostudio"
-// section) and its motions folder (<game>\stellar\plugindata\photostudio\motions, MotionStudio.List.cs).
+// section) and its motions folder (<game>\stellar\plugindata\stellar.photostudio.data\motions, DataFolders.cs).
 //
 // Coexists with the Experiment plugin's copy: statics are per assembly; every Lua global is __stPsMs*, the Harmony id is
 // photostudio.motionstudio.cam, every window id is photostudio.motionstudio.*, nothing touches Experiment's folder/config.
@@ -21,12 +21,14 @@ internal sealed partial class MotionStudio : IDisposable
     private readonly IPluginServices _services;
     private readonly ILocalization _loc;
     private readonly IConfigSection _cfg;
+    private readonly DataFolders _data;   // the motions folder (framework data folder) + its one-time move
     private readonly List<IWindowControl> _windows = new();
     private IDisposable? _launcher;
 
-    public MotionStudio(IPluginServices services)
+    public MotionStudio(IPluginServices services, DataFolders data)
     {
         _services = services;
+        _data = data;
         _loc = services.Localization;
         _cfg = services.Config.GetSection("photostudio");
         InitEngine();         // clip loads / conversion / clone / monster poll (Engine\MotionStudio.Engine.cs)

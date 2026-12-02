@@ -775,7 +775,7 @@
   "ms.mon.failSub": "Gagal memuat monster ini · coba lagi",
   "pz.src.game": "Game",
   "pz.src.mmd": "File MMD",
-  "pz.help.mmd": "Pose dari file MMD: file .vmd dan .vpd di folder poses Photo Studio (stellar\\plugindata\\photostudio\\poses; subfolder menjadi grup). Memilih satu langsung mengatur pose orang yang dipilih — kamu, atau salinan pemain lain. Pose satu frame ditahan; .vmd yang beranimasi diputar berulang, dan Momen memilih frame-nya. Ekspresi, Kepala dan mata, dan Putar tetap berfungsi. Hanya tubuh: kunci wajah di dalam file tidak dipakai.",
+  "pz.help.mmd": "Pose dari file MMD: file .vmd dan .vpd di folder poses Photo Studio (stellar\\plugindata\\stellar.photostudio.data\\poses; subfolder menjadi grup). Memilih satu langsung mengatur pose orang yang dipilih — kamu, atau salinan pemain lain. Pose satu frame ditahan; .vmd yang beranimasi diputar berulang, dan Momen memilih frame-nya. Ekspresi, Kepala dan mata, dan Putar tetap berfungsi. Hanya tubuh: kunci wajah di dalam file tidak dipakai.",
   "pz.mmd.search": "Cari pose…",
   "pz.mmd.empty": "Tidak ada file pose · Buka folder",
   "pz.mmd.refresh": "Muat ulang",
