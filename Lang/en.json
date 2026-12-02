@@ -772,5 +772,19 @@
   "ms.mon.added": "Added {0} as {1}",
   "ms.mon.cantSub": "Can't dance · it has no arms or legs",
   "ms.mon.cantClassic": "Can't dance · this monster can't be animated",
-  "ms.mon.failSub": "Couldn't load this monster · try again"
+  "ms.mon.failSub": "Couldn't load this monster · try again",
+  "pz.src.game": "Game",
+  "pz.src.mmd": "MMD files",
+  "pz.help.mmd": "Poses from MMD files: the .vmd and .vpd files in Photo Studio's poses folder (stellar\\plugindata\\photostudio\\poses; sub-folders become groups). Picking one poses the selected person at once — you, or another player's copy. A one-frame pose is held; an animated .vmd plays in a loop, and Moment picks the frame. Expression, Head and eyes and Rotate still work on top. Body only: face keys in a file are not used.",
+  "pz.mmd.search": "Search poses…",
+  "pz.mmd.empty": "No pose files · Open folder",
+  "pz.mmd.refresh": "Refresh",
+  "pz.mmd.tag.vpd": "VPD",
+  "pz.mmd.tag.frame": "VMD · {0} frame",
+  "pz.mmd.tag.frames": "VMD · {0} frames",
+  "pz.mmd.tag.bad": "Unreadable",
+  "pz.mmd.frame": "frame {0}",
+  "pz.mmd.busy": "Motion Studio is dancing with you · stop it there to use a pose file",
+  "pz.mmd.npc": "Pose files work on you and other players, not on NPCs",
+  "pz.mmd.failed": "Couldn't load that pose file."
 }

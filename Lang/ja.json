@@ -772,5 +772,19 @@
   "ms.mon.added": "{0} を {1} として追加しました",
   "ms.mon.cantSub": "踊れません · 腕も脚もありません",
   "ms.mon.cantClassic": "踊れません · このモンスターは動かせません",
-  "ms.mon.failSub": "このモンスターを読み込めませんでした · もう一度お試しください"
+  "ms.mon.failSub": "このモンスターを読み込めませんでした · もう一度お試しください",
+  "pz.src.game": "ゲーム",
+  "pz.src.mmd": "MMDファイル",
+  "pz.help.mmd": "MMDファイルのポーズ：Photo Studio の poses フォルダー（stellar\\plugindata\\photostudio\\poses、サブフォルダーはグループになります）にある .vmd と .vpd ファイルです。選ぶと選択中の人物（あなた、または他のプレイヤーのコピー）にすぐ適用されます。1フレームのポーズはそのまま保持され、アニメーションする .vmd はループ再生し、「瞬間」でフレームを選べます。表情・頭と目・回転はそのまま使えます。体のみ：ファイル内の表情キーは使いません。",
+  "pz.mmd.search": "ポーズを検索…",
+  "pz.mmd.empty": "ポーズファイルがありません · フォルダーを開く",
+  "pz.mmd.refresh": "更新",
+  "pz.mmd.tag.vpd": "VPD",
+  "pz.mmd.tag.frame": "VMD · {0}フレーム",
+  "pz.mmd.tag.frames": "VMD · {0}フレーム",
+  "pz.mmd.tag.bad": "読み込めません",
+  "pz.mmd.frame": "フレーム {0}",
+  "pz.mmd.busy": "Motion Studio であなたがダンス中です · ポーズファイルを使うにはそちらで停止してください",
+  "pz.mmd.npc": "ポーズファイルはあなたと他のプレイヤーに使えます（NPCには使えません）",
+  "pz.mmd.failed": "そのポーズファイルを読み込めませんでした。"
 }

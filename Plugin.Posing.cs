@@ -54,9 +54,10 @@ public sealed partial class Plugin
     {
         if (!InWorld())
         {
-            if (!_posingCtl.Subject.IsNone) _posingCtl.Clear();
+            if (!_posingCtl.Subject.IsNone) { MmdTakeOffAll(); _posingCtl.Clear(); }
             return;
         }
+        TickMmdPoses(dt);   // Plugin.MmdPose.cs — a pose-file pick waiting for its copy (panel up or not)
         if (!_panelWin.IsShown) return;
         _posingCtl.EnsureSubject();
         _posePollIn -= dt;
@@ -80,7 +81,8 @@ public sealed partial class Plugin
     private void OnPosingChanged()
     {
         _posingCtl.OnPosingChanged();
-        PruneLitPeople();                        // Plugin.Lights.cs — a lit person whose model left stops counting
+        MmdPrune();                              // Plugin.MmdPose.cs — a released person's pose file comes off
+        PruneLitPeople();                       // Plugin.Lights.cs — a lit person whose model left stops counting
         _panelWin.MarkDirty();
     }
 

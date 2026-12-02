@@ -61,6 +61,7 @@ public sealed partial class Plugin
     /// (if on) stays.</summary>
     internal void ResetScene()
     {
+        MmdTakeOffAll();   // Plugin.MmdPose.cs — pose files off first (you handed back to idle; copies go with the reset)
         _posingCtl.ForgetPoses();
         _scene.Reset();
     }

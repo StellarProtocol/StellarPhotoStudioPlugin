@@ -22,6 +22,8 @@ public sealed partial class Plugin
     private static readonly float[] AimStepSegW = { 48f, 56f, 56f };
     // Narrower than the person combo's minimum: this row also holds Hold and ?. The cell still stretches it.
     private const float ExpressionComboMinW = 100f;
+    // The Moment readout also shows "frame 1234" for a pose file ("フレーム 1234" is the widest locale).
+    private const float MomentValueW = 92f;
     private readonly ExpressionRows _expressionRows = new();
     private bool _poseListOpen;
 
@@ -40,30 +42,35 @@ public sealed partial class Plugin
     });
 
     private bool PoseEnabled() => _posingCtl.Available && !_posingCtl.Loading && !_posingCtl.Failed && !_posingCtl.Full;
-    private bool HasPose() => _posingCtl.State.Action is not null && PoseEnabled();
+    private bool HasPose() => (_posingCtl.State.Action is not null || _posingCtl.State.Mmd is not null) && PoseEnabled();
 
+    // [Game | MMD files] [?] (approved prototype ps-mmd-pose.html) · picker pill + ❚❚/▶ + ↺ · the list of the chosen source ·
+    // Moment · (MMD files) Open folder / Refresh. The shared controls follow what the person wears: a game pose or a pose
+    // file (Plugin.MmdPoseList.cs routes them; a held pose file has no Moment / play).
     private HudElement PosePanel() => SectionPanel("fc.group.pose", null, new HudElement[]
     {
+        PoseSourceRow(),   // Plugin.MmdPoseList.cs
         new RowElement(new HudElement[]
         {
-            new CellElement(PickerPill(PoseLabel, () => _poseListOpen && PoseEnabled(),
-                () => _poseListOpen = !_poseListOpen, PoseEnabled), Weight: 1f),
+            new CellElement(PickerPill(PoseLabel, () => _poseListOpen && PoseEnabled(), TogglePoseList, PoseEnabled), Weight: 1f),
             new ConditionalElement(() => _posingCtl.State.Playing,
-                IconImageButton("pause", () => _posingCtl.TogglePlay(), enabled: HasPose),
-                IconImageButton("play", () => _posingCtl.TogglePlay(), enabled: HasPose)),
-            // Off for a detected pose you have not unlocked.
-            IconImageButton("reset", () => _posingCtl.Restart(), enabled: () => HasPose() && _posingCtl.CanRestart),
-            HelpButton(new HelpKeys("fc.group.pose", "fc.help.pose", SecPose)),
+                IconImageButton("pause", PoseTogglePlay, enabled: PoseCanPlay),
+                IconImageButton("play", PoseTogglePlay, enabled: PoseCanPlay)),
+            // Off for a detected pose you have not unlocked, and for a held pose file.
+            IconImageButton("reset", PoseRestart, enabled: PoseCanRestart),
         }, Gap: RowGap),
-        new ConditionalElement(() => _poseListOpen && PoseEnabled(), PoseList()),   // Plugin.Emotes.cs
-        SettingSlider("pz.moment", KitSlider(() => _posingCtl.State.Moment, v => _posingCtl.SetMoment(v), 0f, 1f, HasPose),
-            ValueText(() => _posingCtl.State.Moment, v => _loc.TFormat("pz.unit.percent", F(v * 100f, "0")), "pz.unit.percent"),
-            () => _posingCtl.SetMoment(0f), new SliderOpts(new HelpKeys("pz.moment", "pz.help.moment", SecPose, "fc.group.pose"))),
+        new ConditionalElement(() => _mmdSettings.MmdSource && MmdBlockWhy().Length > 0, NoteLine(MmdBlockWhy)),
+        new ConditionalElement(() => _poseListOpen && PoseEnabled(),
+            new ConditionalElement(() => _mmdSettings.MmdSource, MmdPoseList(), PoseList())),   // Plugin.MmdPoseList.cs / Plugin.Emotes.cs
+        SettingSlider("pz.moment", KitSlider(PoseMomentGet, PoseMomentSet, 0f, 1f, PoseCanPlay), PoseMomentText(),
+            () => PoseMomentSet(0f), new SliderOpts(new HelpKeys("pz.moment", "pz.help.moment", SecPose, "fc.group.pose"),
+                ValueW: MomentValueW)),
+        new ConditionalElement(() => _mmdSettings.MmdSource, MmdFolderRow()),
         // "Press Space…" names the free camera's key; off the camera the Scene panel's Freeze button is the way.
         new ConditionalElement(() => _posingCtl.ShowClothHint && !SceneFrozen && _freeCam.Active, NoteLine(Loc("pz.hint.cloth"))),
     });
 
-    private string PoseLabel() => _posingCtl.State.Action?.Name ?? T("pz.pose.pick");
+    private string PoseLabel() => _posingCtl.State.Mmd?.Name ?? _posingCtl.State.Action?.Name ?? T("pz.pose.pick");
 
     private HudElement ExpressionPanel() => SectionPanel("pz.sub.expression", null, new HudElement[]
     {
@@ -152,6 +159,6 @@ public sealed partial class Plugin
             ValueText(() => _posingCtl.State.Yaw, v => _loc.TFormat("pz.unit.degrees", (v >= 0.5f ? "+" : "") + F(v, "0")), "pz.unit.degrees"),
             () => _posingCtl.SetYaw(0f), new SliderOpts(new HelpKeys("pz.rotate", "pz.help.rotate", SecPose), 1f)),
         // Also the way out of Failed / Loading.
-        Pill(PillKind.Neutral, "pz.reset", () => _posingCtl.ResetPerson(), enabled: () => _posingCtl.Available),
+        Pill(PillKind.Neutral, "pz.reset", ResetPoseSubject, enabled: () => _posingCtl.Available),
     });
 }

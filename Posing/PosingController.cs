@@ -206,6 +206,7 @@ internal sealed class PosingController
         if (Target() is not { } t) return;
         var s = State;
         s.Action = action;
+        s.Mmd = null;   // a game pose replaces a pose file (the plugin took the file's clip off first — Plugin.MmdPose.cs)
         s.ActionUnlocked = true;
         s.Detected = false;
         s.Playing = true;
@@ -379,6 +380,23 @@ internal sealed class PosingController
         _known.Clear();
         Subject = EntityId.None;
     }
+
+    /// <summary>POSE panel "MMD files": the selected person's target, its copy / model made now if needed — the framework
+    /// makes it on the first control that changes something, so the current facing is written back (no visible change).
+    /// The plugin then lays the pose file on the model once the target is Ready. Null when posing is unavailable.</summary>
+    public IPoseTarget? TouchForFile()
+    {
+        if (Target() is not { } t) return null;
+        t.Yaw = State.Yaw;
+        return t;
+    }
+
+    /// <summary>Whether a live target is held for this person (a pose file worn by someone whose target was released or
+    /// forgotten must come off).</summary>
+    public bool HasTarget(long key) => _targets.ContainsKey(key);
+
+    /// <summary>A person's panel state when there is one (no state is made for them).</summary>
+    public PersonUiState? StateFor(long key) => _states.TryGetValue(key, out var s) ? s : null;
 
     private IPoseTarget? Target()
     {

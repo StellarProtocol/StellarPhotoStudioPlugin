@@ -772,5 +772,19 @@
   "ms.mon.added": "Naidagdag ang {0} bilang {1}",
   "ms.mon.cantSub": "Hindi makasayaw · wala itong braso o binti",
   "ms.mon.cantClassic": "Hindi makasayaw · hindi kayang paggalawin ang halimaw na ito",
-  "ms.mon.failSub": "Hindi ma-load ang halimaw na ito · subukan ulit"
+  "ms.mon.failSub": "Hindi ma-load ang halimaw na ito · subukan ulit",
+  "pz.src.game": "Laro",
+  "pz.src.mmd": "Mga MMD file",
+  "pz.help.mmd": "Mga pose mula sa MMD file: ang mga .vmd at .vpd file sa poses folder ng Photo Studio (stellar\\plugindata\\photostudio\\poses; nagiging grupo ang mga subfolder). Kapag pumili ka ng isa, agad na napo-pose ang napiling tao — ikaw, o ang kopya ng ibang player. Nananatili ang pose na may iisang frame; umuulit ang gumagalaw na .vmd, at pinipili ng Sandali ang frame. Gumagana pa rin ang Ekspresyon, Ulo at mata, at Iikot. Katawan lang: hindi ginagamit ang mga face key sa file.",
+  "pz.mmd.search": "Maghanap ng pose…",
+  "pz.mmd.empty": "Walang pose file · Buksan ang folder",
+  "pz.mmd.refresh": "I-refresh",
+  "pz.mmd.tag.vpd": "VPD",
+  "pz.mmd.tag.frame": "VMD · {0} frame",
+  "pz.mmd.tag.frames": "VMD · {0} frame",
+  "pz.mmd.tag.bad": "Hindi mabasa",
+  "pz.mmd.frame": "frame {0}",
+  "pz.mmd.busy": "Sumasayaw ka sa Motion Studio · ihinto ito roon para gumamit ng pose file",
+  "pz.mmd.npc": "Para sa iyo at sa ibang player ang mga pose file, hindi sa NPC",
+  "pz.mmd.failed": "Hindi ma-load ang pose file na iyon."
 }

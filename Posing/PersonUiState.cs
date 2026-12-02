@@ -9,6 +9,9 @@ internal sealed class PersonUiState
     private float _headX, _headY, _eyesX, _eyesY;
 
     public EmoteInfo? Action { get; set; }
+    /// <summary>The MMD pose file this person wears (POSE panel "MMD files", Plugin.MmdPose.cs); null = none. When set,
+    /// <see cref="Action"/> is null and <see cref="Playing"/> / <see cref="Moment"/> are the file's (an animated .vmd).</summary>
+    public PoseFile? Mmd { get; set; }
     public bool Playing { get; set; }
     public float Moment { get; set; }
     /// <summary><see cref="Action"/> is what the person was already doing (read from the game), not a pose we set.</summary>

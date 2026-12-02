@@ -133,6 +133,9 @@ public sealed partial class Plugin
     private void PlayEmoteAt(int slot)
     {
         if (EmoteAt(slot) is not { } e) return;
+        // A pose file comes off first, without the idle hand-back (the game pose takes layer 0 itself); layer 0 is read
+        // back 0.3 s later in case it didn't (Plugin.MmdPose.cs).
+        MmdTakeOff(_posingCtl.Subject.Value, reset: false, verify: true);
         _posingCtl.Play(e);
         _poseListOpen = false;
     }

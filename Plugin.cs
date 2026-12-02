@@ -72,6 +72,7 @@ public sealed partial class Plugin : IStellarPlugin
         DeclareHotkeys();
         RegisterLauncherTile();                  // Plugin.Launcher.cs
         _motionStudio = new MotionStudio(services);   // MotionStudio\ — own launcher tile + windows (VMD dance player)
+        StartMmdPoses();                         // Plugin.MmdPose.cs — POSE panel "MMD files" on Motion Studio's engine
 
         _photoModeAttach = new PhotoModeAttach(services.PhotoMode, SetDockedForGamePhotoMode);
         _onCutsceneChanged = suspended => _look.SetSuspended(suspended);
