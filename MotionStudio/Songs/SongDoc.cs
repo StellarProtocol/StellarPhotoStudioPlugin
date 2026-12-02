@@ -12,7 +12,8 @@ namespace Stellar.PhotoStudio.Songs;
 //   "files":  [ { "name": "lip/Motion lip.vmd", "size": 410946, "sha1": "…", "kind": "facelip", "tpose": true, "fps": 60,
 //                 "mouthOpen": 200, "mouthShift": 4 } ],                 % / 30 fps frames (Motion fixes MOUTH)
 //   "music":  { "offset": 0.25 },                                     seconds
-//   "camera": { "offset": -0.1, "height": 0, "distance": 0, "side": 0, "zoom": 1.0 },   s, m, m, m, factor (1 = file fov)
+//   "camera": { "offset": -0.1, "height": 0, "distance": 0, "side": 0, "zoom": 1.0, "forward": 0, "turn": 0 },
+//             s, m, m, m, factor (1 = file fov), m, degrees — forward / turn = the camera base (12-02; older files lack them → 0)
 //   "setup":  { "dancers": [ { "dance": FileRef, "layers": [ FileRef, … ] }, … ],   by position: You, Copy 1, …
 //               "camera": { "file": FileRef, "on": true }, "music": { "file": FileRef, "on": true } }
 // }   FileRef = { "name", "size", "sha1" }; "kind" / "tpose" / "fps" / "mouthOpen" / "mouthShift" are omitted when default
@@ -148,6 +149,8 @@ internal sealed class SongCamera
     [JsonPropertyName("distance")] public double Distance { get; set; }
     [JsonPropertyName("side")] public double Side { get; set; }
     [JsonPropertyName("zoom")] public double Zoom { get; set; } = 1.0;
+    [JsonPropertyName("forward")] public double Forward { get; set; }
+    [JsonPropertyName("turn")] public double Turn { get; set; }
 }
 
 internal sealed class SongFileRef

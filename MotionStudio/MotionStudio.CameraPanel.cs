@@ -10,7 +10,7 @@ namespace Stellar.PhotoStudio;
 
 // Motion Studio — CAMERA section (addendum "CAMERA section", motion-player-APPROVED.md, user-approved 2026-11-18): the
 // window's UI over the MMD camera engine (MotionStudio.Camera*.cs, route brain — KB MMD-Camera.md). Layout copies
-// MUSIC (redesign 2026-12-01 §1): row 1 = On chip + camera ComboBox; then the fine-tune rows Offset (±10 s on the slider,
+// MUSIC (redesign 2026-12-01 §1): row 1 = On chip + camera ComboBox + the camera base move button (12-02); then the fine-tune rows Offset (±10 s on the slider,
 // typed ±600 s) / Height / Distance / Side / Zoom (MotionStudio.StepRow.cs — the old Camera tune child window is gone, its
 // rows live here); last row = Hide HUD chip + muted "mouse is locked while on" + Reset (tune → 0 / 0 / 0 / 100 %).
 // No camera files → chip + combo recessed ("No camera files · add a camera .vmd"), every fine-tune row recessed.
@@ -203,19 +203,25 @@ internal sealed partial class MotionStudio
             {
                 new ConditionalElement(() => _mpCamFiles.Count > 0,
                     TabChip("ms.on", MsOnChipW, () => _mpCamWant, MpCamToggle), MpRecessedChip("ms.on", MsOnChipW)),
-                new CellElement(new ConditionalElement(() => _mpCamFiles.Count > 0, MsCamPicker(MsPickW),
-                    MsEmptyPicker("ms.cam.noFiles", MsPickW)), Weight: 1f),
+                // combo 34 px narrower (its Width stays the minimum / caption box) + the camera base move button
+                // (Place mode, .CameraBase.cs) — the copy card's four-arrow button, 6 px gap as on the cards
+                new CellElement(new RowElement(new HudElement[]
+                {
+                    new CellElement(new ConditionalElement(() => _mpCamFiles.Count > 0, MsCamPicker(MsPickW - MsCamMoveW),
+                        MsEmptyPicker("ms.cam.noFiles", MsPickW - MsCamMoveW)), Weight: 1f),
+                    MsCamMoveButton(),
+                }, Gap: MsCardRowGap), Weight: 1f),
             }, Gap: MpRowGap),
             MsStepRow("ms.offset", () => MsCameraOffset, MsSetCameraOffset, MsLinU(half), MsLinV(half), 0.01,
                 -MsOffsetMax, MsOffsetMax, MpCamOffsetText, on),
-            MsStepRow("ms.cam.height", () => _mpCamTuneH, v => MsSetCameraTune(v, _mpCamTuneD, _mpCamTuneS, _mpCamTuneZ),
+            MsStepRow("ms.cam.height", () => _mpCamPl.Up, v => MsSetCameraTune(v, _mpCamTuneD, _mpCamPl.Side, _mpCamTuneZ),
                 MsLinU(MsCamHeightMax), MsLinV(MsCamHeightMax), 0.05, -MsCamHeightMax, MsCamHeightMax, MpCamTuneHLabel, on),
-            MsStepRow("ms.cam.distance", () => _mpCamTuneD, v => MsSetCameraTune(_mpCamTuneH, v, _mpCamTuneS, _mpCamTuneZ),
+            MsStepRow("ms.cam.distance", () => _mpCamTuneD, v => MsSetCameraTune(_mpCamPl.Up, v, _mpCamPl.Side, _mpCamTuneZ),
                 MsLinU(MsCamDistMax), MsLinV(MsCamDistMax), 0.05, -MsCamDistMax, MsCamDistMax, MpCamTuneDLabel, on),
-            MsStepRow("ms.cam.side", () => _mpCamTuneS, v => MsSetCameraTune(_mpCamTuneH, _mpCamTuneD, v, _mpCamTuneZ),
+            MsStepRow("ms.cam.side", () => _mpCamPl.Side, v => MsSetCameraTune(_mpCamPl.Up, _mpCamTuneD, v, _mpCamTuneZ),
                 MsLinU(MsCamSideMax), MsLinV(MsCamSideMax), 0.05, -MsCamSideMax, MsCamSideMax, MpCamTuneSLabel, on),
             // Zoom is shown and typed in % (the box parses "90" as 90 %); the setter takes the factor.
-            MsStepRow("ms.cam.zoom", () => _mpCamTuneZ * 100.0, v => MsSetCameraTune(_mpCamTuneH, _mpCamTuneD, _mpCamTuneS, v / 100.0),
+            MsStepRow("ms.cam.zoom", () => _mpCamTuneZ * 100.0, v => MsSetCameraTune(_mpCamPl.Up, _mpCamTuneD, _mpCamPl.Side, v / 100.0),
                 v => MsZoomU(v / 100.0), u => MsZoomV(u) * 100.0, 1.0, MsCamZoomMin * 100.0, MsCamZoomMax * 100.0,
                 MpCamTuneZLabel, on),
             new RowElement(new HudElement[]

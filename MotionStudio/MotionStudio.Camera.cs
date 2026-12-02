@@ -34,9 +34,9 @@ namespace Stellar.PhotoStudio;
 // from the GoComp rotation's horizontal forward vector (MpYawDeg, Ghost.cs), never Euler y: the game hands a heading past
 // ±90° as Euler (±180, 180−yaw, ±180) and the y term alone is then mirrored (yaw 162.8° reads 17.2°).
 // Orientation: anchor.rot · yaw180 · q_mmd (VmdCamera.cs for q_mmd's sign convention).
-// `mpcam yaw <deg>` (probe; default 0, not saved) adds a yaw to anchor.rot ONLY: the CAMERA stage turns about the anchor's
-// vertical axis, the dancers don't. Test lever for "the dancers' stage is 180° off the camera stage" (user 11-19: at MMD
-// frame 1728 MMD shows the near member's face from the right; the game showed the back of her head from the left).
+// CAMERA BASE (MotionStudio.CameraBase.cs, 12-02): the path is measured from base = anchor ⊕ side / forward / height and
+// turned by anchor yaw + Turn about that base — world = base + rot·local. Turn supersedes the Experiment's `mpcam yaw`
+// probe (it turned the CAMERA stage only, the dancers don't; the 11-19 "stage 180° off" lever).
 // Perf: one Sample (≤12-step bisect + 6 beziers) + managed quaternion math + two writes (compiled delegates / direct interop
 // setters) + 3 camera reads (drift) per frame; 0 B (no Invoke on the hot path once bound). [MpCam] every 10 s with avg/max
 // µs, alloc, drift. The LateUpdate postfix stays installed once tried (hot method: never unpatched at runtime) and costs one
@@ -60,10 +60,8 @@ internal sealed partial class MotionStudio
 
     // Stage anchor (Play all).
     private bool _mpCamHaveAnchor;
-    private V3 _mpCamAnchorPos;
-    private Q4 _mpCamAnchorRot = Q4.Identity;               // pure yaw (Facing.Yaw(_mpCamAnchorYaw))
-    private double _mpCamAnchorYaw;                         // degrees, 0 = +Z, +90 = +X (forward vector, MpYawDeg)
-    private double _mpCamYawOff;                            // `mpcam yaw`: degrees added to the CAMERA stage only (not saved)
+    // Anchor pos + yaw (degrees, 0 = +Z, +90 = +X, forward vector — MpYawDeg) live in _mpCamPl (.CameraBase.cs).
+    private Q4 _mpCamAnchorRot = Q4.Identity;               // pure yaw: Facing.Yaw(anchor yaw + Turn) (MpCamBaseRefresh)
     private Quaternion _mpCamAnchorRaw = new(0f, 0f, 0f, 1f);   // the GoComp rotation it came from (status only)
     private string _mpCamAnchorSrc = "";
 
@@ -105,19 +103,13 @@ internal sealed partial class MotionStudio
         try
         {
             if (!MpStageSpot(out var p, out var r, out _mpCamAnchorSrc, out _mpCamAnchorIdx)) return;
-            _mpCamAnchorPos = new V3(p.x, p.y, p.z);
             _mpCamAnchorRaw = r;
-            _mpCamAnchorYaw = MpYawDeg(r);
-            MpCamApplyYaw();
+            MpCamSetAnchor(new V3(p.x, p.y, p.z), MpYawDeg(r));   // + base point / stage rotation (.CameraBase.cs)
             _mpCamHaveAnchor = true;
             if (_mpCamTrack != null) MpCamReadRigScale("anchor");   // cold; no camera loaded → camera-on reads it
         }
         catch (Exception ex) { _services.Log.Warning($"[MpCam] anchor: {ApMsg(ex)}"); }
     }
-
-    // Camera stage rotation = the anchor heading + the `mpcam yaw` offset (same yaw → quaternion helper the converter's
-    // facing uses). Cold: anchor capture / `mpcam yaw`; the per-frame MpCamWorld reads the result.
-    private void MpCamApplyYaw() => _mpCamAnchorRot = Facing.Yaw(_mpCamAnchorYaw + _mpCamYawOff);
 
     // The stage the dancers' clips move in: the first dancer in the group (You when you dance, else the first copy), read
     // off the same ModelGoComp Position/Rotation its clip root is relative to. Nobody on stage yet → your own model.
@@ -346,9 +338,9 @@ internal sealed partial class MotionStudio
         var eye = c.Target + q.Rotate(new V3(0, 0, c.Distance));
         double s = MpCamScale;
         var local = new V3(-eye.X * s, eye.Y * s, -eye.Z * s);   // yaw 180°: (x,y,z) → (−x,y,−z), then s (converter × rig world scale)
-        var w = _mpCamAnchorPos + _mpCamAnchorRot.Rotate(local);
+        var w = _mpCamBasePos + _mpCamAnchorRot.Rotate(local);  // = PlaceMath.TurnedPath(base, anchor yaw, Turn, local)
         var wq = _mpCamAnchorRot * new Q4(0, 1, 0, 0) * q;      // anchor · yaw180 · q_mmd
-        w = MpCamTuneApply(w, wq);                              // Camera tune: + height (world up) − forward·distance
+        w = MpCamTuneApply(w, wq);                              // Camera tune: − forward·distance (height / side are in the base)
         pos = new Vector3((float)w.X, (float)w.Y, (float)w.Z);
         rot = new Quaternion((float)wq.X, (float)wq.Y, (float)wq.Z, (float)wq.W);
     }

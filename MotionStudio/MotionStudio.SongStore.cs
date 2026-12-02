@@ -121,7 +121,8 @@ internal sealed partial class MotionStudio
         if (_msSong is not { } s) return;
         var c = s.Doc.Camera;
         c.Offset = Math.Round(_mpCamOffset / 30.0, 2);
-        c.Height = _mpCamTuneH; c.Distance = _mpCamTuneD; c.Side = _mpCamTuneS; c.Zoom = _mpCamTuneZ;
+        c.Height = Math.Round(_mpCamPl.Up, 3); c.Distance = _mpCamTuneD; c.Side = Math.Round(_mpCamPl.Side, 3); c.Zoom = _mpCamTuneZ;
+        c.Forward = Math.Round(_mpCamPl.Fwd, 3); c.Turn = Math.Round(_mpCamPl.Turn, 1);   // camera base (gizmo drags are unrounded)
         MsSongDirty(s);
     }
 

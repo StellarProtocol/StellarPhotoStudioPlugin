@@ -32,6 +32,10 @@ namespace Stellar.PhotoStudio;
 // UI cadence: the sliders / readouts show a copy of the offsets refreshed on the 5 Hz live clock (MsLiveHz) while the
 // GIZMO drags them; a slider / chip / button updates it at once. Readout strings are rebuilt only when the rounded value
 // (cm / whole degrees) changes. 0 B per frame otherwise.
+//
+// TARGETS (12-02, approved prototype ms-place-camera.html): a COPY (_plD) or the MMD CAMERA BASE (_plCamBase,
+// MotionStudio.CameraBase.cs). Both are an MpPlace (anchor ⊕ offsets) with their own ranges and side sign; the popover,
+// gizmo and input work on MpPlTarget and write through MpPlaceApplyTarget. One target at a time: entering one leaves the other.
 internal sealed partial class MotionStudio
 {
     private sealed class MpPlace
@@ -40,6 +44,11 @@ internal sealed partial class MotionStudio
         public V3 Anchor;              // feet, world
         public double AnchorYaw;       // degrees
         public double Side, Fwd, Up, Turn;
+        // per target: copies ±20 m (PlaceMath), the camera base its CAMERA-panel ranges + the flipped side axis
+        public double SideSign = 1.0, SideMax = PlaceMath.SideMax, FwdMax = PlaceMath.FwdMax, UpMax = PlaceMath.UpMax;
+        public V3 Pivot => PlaceMath.World(Anchor, AnchorYaw, Side, Fwd, Up, SideSign);
+        public V3 SideAxis => PlaceMath.SideAxis(AnchorYaw, SideSign);
+        public bool Off => PlaceMath.IsOffset(Side, Fwd, Up, Turn);
         public bool Applied;           // LastPos / LastYaw were written to the model
         public V3 LastPos;
         public double LastYaw;
@@ -47,7 +56,8 @@ internal sealed partial class MotionStudio
 
     private const int PlSide = 0, PlFwd = 1, PlUp = 2, PlTurn = 3;
 
-    private MpDancer? _plD;                      // the copy in Place mode; null = off
+    private MpDancer? _plD;                      // the copy in Place mode; null = off (or the camera base)
+    private bool _plCamBase;                     // the camera base is in Place mode (.CameraBase.cs)
     private bool _plErrLogged;
 
     // compiled ZModel setters (bound once, cold)
@@ -55,13 +65,14 @@ internal sealed partial class MotionStudio
     private Action<object, Quaternion>? _plSetRot;
     private bool _plBindTried;
 
-    private bool MpPlaceOn => _plD != null;
+    private bool MpPlaceOn => _plD != null || _plCamBase;
+    private MpPlace? MpPlTarget => _plCamBase ? _mpCamPl : _plD?.Place;
     private bool MpPlacing(MpDancer? d) => d != null && d == _plD;
     private static MpPlace MpPlaceOf(MpDancer d) => d.Place ??= new MpPlace();
 
     // Card move icon "lit" (accent wash): the copy stands away from its anchor.
     private static bool MpPlaceLit(MpDancer? d) =>
-        d?.Place is { HasAnchor: true } p && PlaceMath.IsOffset(p.Side, p.Fwd, p.Up, p.Turn);
+        d?.Place is { HasAnchor: true, Off: true };
 
     private int MpSlotOf(MpDancer d)
     {
@@ -83,10 +94,11 @@ internal sealed partial class MotionStudio
             return;
         }
         bool switching = _plD != null;
-        if (switching) MpPlGzEndDrag();
+        if (MpPlaceOn) MpPlGzEndDrag();
+        if (_plCamBase) MpPlaceLeaveCamBase();   // one target at a time: the camera popover closes
         _plD = d;
         _plShDirty = true;
-        MpPlaceOpenPopover(at, switching);   // .PlacePopover.cs
+        MpPlaceOpenPopover(at, switching, cam: false);   // .PlacePopover.cs
         MpPlaceFrameOn();                    // gizmo per rendered frame (.PlaceGizmo.cs)
         MpStageLog($"place: {MpRowName(slot)} (anchor {MpPlF(p.Anchor)} yaw {p.AnchorYaw.ToString("0.#", CultureInfo.InvariantCulture)})");
         MpStatusDirty();
@@ -95,9 +107,10 @@ internal sealed partial class MotionStudio
     // ✓ Done / ✕ / Esc / the copy removed / Stop / logout. Placement itself stays on the copy.
     private void MpPlaceExit(string why)
     {
-        if (_plD == null) return;
+        if (!MpPlaceOn) return;
         MpPlGzEndDrag();
         _plD = null;
+        _plCamBase = false;
         MpPlaceFrameOff();       // overlay hidden, shield + free cursor released (.PlaceGizmo.cs)
         MpPlaceHidePopover();    // .PlacePopover.cs
         MsInfo($"[MpStage] place: left ({why})");
@@ -190,22 +203,28 @@ internal sealed partial class MotionStudio
     // One offset from the popover (slider drag frame / chip): clamped / wrapped, applied, shown at once.
     private void MpPlaceSet(int axis, double v)
     {
-        var d = _plD;
-        if (d?.Place is not { HasAnchor: true } p) return;
+        if (MpPlTarget is not { HasAnchor: true } p) return;
         switch (axis)
         {
-            case PlSide: p.Side = PlaceMath.ClampSide(v); break;
-            case PlFwd:  p.Fwd = PlaceMath.ClampFwd(v); break;
-            case PlUp:   p.Up = PlaceMath.ClampUp(v); break;
+            case PlSide: p.Side = PlaceMath.Clamp(v, p.SideMax); break;
+            case PlFwd:  p.Fwd = PlaceMath.Clamp(v, p.FwdMax); break;
+            case PlUp:   p.Up = PlaceMath.Clamp(v, p.UpMax); break;
             default:     p.Turn = PlaceMath.WrapDeg(v); break;
         }
         _plShDirty = true;
-        MpPlaceApply(d);
+        MpPlaceApplyTarget();
+    }
+
+    // The target's offsets changed → the copy's model, or the camera base (live from the next camera frame + song.json).
+    private void MpPlaceApplyTarget()
+    {
+        if (_plCamBase) MpCamBaseChanged();
+        else if (_plD != null) MpPlaceApply(_plD);
     }
 
     private void MpPlaceTurnBy(double deg)
     {
-        if (_plD?.Place is { HasAnchor: true } p) MpPlaceSet(PlTurn, p.Turn + deg);
+        if (MpPlTarget is { HasAnchor: true } p) MpPlaceSet(PlTurn, p.Turn + deg);
     }
 
     // Face me: toward where you stand. Face camera: toward the camera (cold reads on the click).
@@ -225,18 +244,18 @@ internal sealed partial class MotionStudio
 
     private void MpPlaceFace(MpPlace p, V3 target)
     {
-        var at = PlaceMath.World(p.Anchor, p.AnchorYaw, p.Side, p.Fwd, p.Up);
+        var at = p.Pivot;
         if (PlaceMath.YawToward(at, target, out double yaw)) MpPlaceSet(PlTurn, PlaceMath.TurnFor(p.AnchorYaw, yaw));
     }
 
     // Reset = back to the anchor. To me = the old pin: a new anchor at your spot / facing, offsets zeroed (.Move.cs).
+    // Camera base: all four back to 0 (Distance / Zoom / Offset untouched — the CAMERA panel's own Reset does those too).
     private void MpPlaceReset()
     {
-        var d = _plD;
-        if (d?.Place is not { HasAnchor: true } p) return;
+        if (MpPlTarget is not { HasAnchor: true } p) return;
         p.Side = p.Fwd = p.Up = p.Turn = 0;
         _plShDirty = true;
-        MpPlaceApply(d);
+        MpPlaceApplyTarget();
     }
 
     private void MpPlaceToMe()
@@ -252,19 +271,18 @@ internal sealed partial class MotionStudio
     private readonly double[] _plSh = new double[4];
     private int _plShStep = -1;
     private bool _plShDirty = true, _plShPending;
-    private MpDancer? _plShFor;
+    private MpPlace? _plShFor;
 
     // Gizmo drag frames call this instead of setting _plShDirty: the popover catches up on the next 5 Hz step.
     private void MpPlaceGizmoChanged() => _plShPending = true;
 
     private void MpPlSync()
     {
-        var d = _plD;
-        if (d?.Place is not { } p) return;
+        if (MpPlTarget is not { } p) return;
         int step = (int)(MpNow * MsLiveHz);
-        if (!_plShDirty && _plShFor == d && !(_plShPending && step != _plShStep)) return;
+        if (!_plShDirty && _plShFor == p && !(_plShPending && step != _plShStep)) return;
         _plShDirty = _plShPending = false;
-        _plShFor = d;
+        _plShFor = p;
         _plShStep = step;
         _plSh[PlSide] = p.Side; _plSh[PlFwd] = p.Fwd; _plSh[PlUp] = p.Up; _plSh[PlTurn] = p.Turn;
     }

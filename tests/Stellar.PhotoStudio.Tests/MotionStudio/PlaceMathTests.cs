@@ -162,4 +162,54 @@ public sealed class PlaceMathTests
         Assert.Equal(20, tx, 1);
         Assert.Equal(0, ty, 9);
     }
+
+    // ── camera base (MotionStudio.CameraBase.cs) ──────────────────────────────────────────────────────────────────
+    [Fact]
+    public void Camera_base_side_runs_along_anchor_local_minus_x()
+    {
+        var a = new V3(10, 2, -5);
+        // anchor facing +Z: + Side goes −X (the stage right seen by the MMD camera), Forward +Z, Height up
+        Near(new V3(9, 2.5, -3), PlaceMath.World(a, 0, side: 1, fwd: 2, up: 0.5, PlaceMath.CamSideSign));
+        // the gizmo's red arrow (SideAxis) is that same direction, so dragging X moves Side positively along it
+        Near(new V3(-1, 0, 0), PlaceMath.SideAxis(0, PlaceMath.CamSideSign));
+        Near(new V3(0, 0, 1), PlaceMath.SideAxis(90, PlaceMath.CamSideSign));   // anchor facing +X: camera right = +Z
+        // copies keep the unsigned axis
+        Near(PlaceMath.World(a, 37, 1, 2, 3), PlaceMath.World(a, 37, 1, 2, 3, 1.0));
+    }
+
+    [Theory]
+    [InlineData(0, 1.2, -0.6)]
+    [InlineData(90, -3, 4)]
+    [InlineData(-135.5, 4.25, 9.5)]
+    public void Camera_base_offsets_round_trip_with_the_signed_side(double yaw, double side, double fwd)
+    {
+        var a = new V3(1, 1, 1);
+        var w = PlaceMath.World(a, yaw, side, fwd, 0.7, PlaceMath.CamSideSign);
+        PlaceMath.ToOffsets(w - a, yaw, PlaceMath.CamSideSign, out double s, out double f);
+        Assert.Equal(side, s, 9);
+        Assert.Equal(fwd, f, 9);
+    }
+
+    [Fact]
+    public void Turn_spins_the_camera_path_about_the_base_point()
+    {
+        var b = new V3(5, 1, 5);
+        Near(b, PlaceMath.TurnedPath(b, 30, 45, new V3(0, 0, 0)));   // the base itself never moves with Turn
+        // anchor facing +Z, a camera 4 m in front (local +Z): Turn +90 swings it to +X of the BASE, not of the origin
+        Near(new V3(9, 1, 5), PlaceMath.TurnedPath(b, 0, 90, new V3(0, 0, 4)));
+        Near(new V3(5, 3, 1), PlaceMath.TurnedPath(b, 0, 180, new V3(0, 2, 4)));   // height untouched by the turn
+        // Turn adds to the anchor yaw: anchor 90 + Turn −90 = no turn at all
+        Near(new V3(5, 1, 9), PlaceMath.TurnedPath(b, 90, -90, new V3(0, 0, 4)));
+        // the distance to the base is preserved for any turn
+        var p = PlaceMath.TurnedPath(b, 12, 133, new V3(3, 0, -4));
+        Assert.Equal(5, (p - b).Len, 9);
+    }
+
+    [Fact]
+    public void Per_target_clamp()
+    {
+        Assert.Equal(5, PlaceMath.Clamp(7, 5));
+        Assert.Equal(-10, PlaceMath.Clamp(-12, 10));
+        Assert.Equal(0.3, PlaceMath.Clamp(0.3, 5));
+    }
 }

@@ -96,14 +96,15 @@ internal sealed partial class MotionStudio
     // ── per rendered frame while Place mode is on ─────────────────────────────────────────────────────────────────
     private void MpPlaceFrame()
     {
-        var d = _plD;
-        if (d == null) { MpPlaceFrameOff(); return; }
+        if (!MpPlaceOn) { MpPlaceFrameOff(); return; }
         bool esc = Input.GetKey(KeyCode.Escape), escDown = esc && !_plEscPrev;
         _plEscPrev = esc;
         if (escDown && MpPlacePopShown) { MpPlaceExit("Esc"); return; }
-        var p = d.Place;
-        // Hide HUD (clean shots), loading screens, outside the world, popover hidden (ShouldRender): no gizmo.
-        var cam = p is { HasAnchor: true } && d.Model != null && !_mpCamHudHidden && MpPlacePopShown && MpInWorld() ? MpPlCamera() : null;
+        var p = MpPlTarget;
+        // Hide HUD (clean shots), loading screens, outside the world, popover hidden (ShouldRender): no gizmo. The camera
+        // base needs no model (it isn't one).
+        bool have = p is { HasAnchor: true } && (_plCamBase || _plD?.Model != null);
+        var cam = have && !_mpCamHudHidden && MpPlacePopShown && MpInWorld() ? MpPlCamera() : null;
         if (cam == null || p == null) { MpPlHideNow(); return; }
         if (_plRoot == null) { MpPlGzBuild(); if (_plRoot == null) return; }
         var fw = _services.Framework;
@@ -111,11 +112,11 @@ internal sealed partial class MotionStudio
         MpPlGzShow(true);
         MpPlMouse(true);
         MpPlGzGeometry(cam, p);
-        MpPlInput(cam, d, p);
+        MpPlInput(cam, p);
         MpPlGzApply();
     }
 
-    private void MpPlInput(Camera cam, MpDancer d, MpPlace p)
+    private void MpPlInput(Camera cam, MpPlace p)
     {
         var mouse = Input.mousePosition;
         bool lmb = Input.GetMouseButton(0);
@@ -132,7 +133,7 @@ internal sealed partial class MotionStudio
             {
                 bool shift = _plDrag == PlHPoint && (Input.GetKey(KeyCode.LeftShift) || Input.GetKey(KeyCode.RightShift));
                 if (_plDrag == PlHPoint && shift != _plShiftMode) MpPlRebase(cam, p, mouse, shift);
-                else if (mouse.x != _plMouseLast.x || mouse.y != _plMouseLast.y || _plDrag == PlHRing) MpPlDragTo(cam, d, p, mouse);
+                else if (mouse.x != _plMouseLast.x || mouse.y != _plMouseLast.y || _plDrag == PlHRing) MpPlDragTo(cam, p, mouse);
                 _plMouseLast = mouse;
             }
             _plLmbPrev = lmb;
@@ -154,7 +155,7 @@ internal sealed partial class MotionStudio
     private int MpPlHitTest(Vector3 mouse)
     {
         float mx = mouse.x, my = mouse.y;
-        float ptR = PlPtOutPx * _plUiScale * 0.5f * (_plHover == PlHPoint ? PlPtHot : 1f) + 3f;
+        float ptR = (_plCamBase ? PlCamPx * 0.4f : PlPtOutPx * 0.5f) * _plUiScale * (_plHover == PlHPoint ? PlPtHot : 1f) + 3f;
         float px = mx - _plCx, py = my - _plCy;
         int hit = -1;
         if (px * px + py * py <= ptR * ptR) hit = PlHPoint;
@@ -186,8 +187,7 @@ internal sealed partial class MotionStudio
     {
         if (!MpPlSnapshot(cam, p, _plPressAt)) { MpPlGzEndDrag(); return; }
         _plLive = true;
-        var d = _plD;
-        if (d != null) MpPlDragTo(cam, d, p, mouse);
+        MpPlDragTo(cam, p, mouse);
         _plMouseLast = mouse;
     }
 
@@ -201,7 +201,7 @@ internal sealed partial class MotionStudio
     private bool MpPlSnapshot(Camera cam, MpPlace p, Vector3 at, bool? shift = null)
     {
         _plS0 = p.Side; _plF0 = p.Fwd; _plU0 = p.Up; _plT0 = p.Turn;
-        var pivot = PlaceMath.World(p.Anchor, p.AnchorYaw, p.Side, p.Fwd, p.Up);
+        var pivot = p.Pivot;
         switch (_plDrag)
         {
             case PlHPoint:
@@ -230,21 +230,22 @@ internal sealed partial class MotionStudio
         }
     }
 
-    // One drag frame, from the snapshot. Writes the model only when the value changed (MpPlaceApply compares).
-    private void MpPlDragTo(Camera cam, MpDancer d, MpPlace p, Vector3 mouse)
+    // One drag frame, from the snapshot. A copy's model is written only when the value changed (MpPlaceApply compares); the
+    // camera base just recomputes its two cached fields (MpCamBaseChanged). Clamps = the TARGET's ranges.
+    private void MpPlDragTo(Camera cam, MpPlace p, Vector3 mouse)
     {
         switch (_plDrag)
         {
             case PlHPoint when _plShiftMode:
-                p.Up = PlaceMath.ClampUp(_plU0 + (mouse.y - _plPressAt.y) * _plMppPress);
+                p.Up = PlaceMath.Clamp(_plU0 + (mouse.y - _plPressAt.y) * _plMppPress, p.UpMax);
                 break;
             case PlHPoint:
             {
                 if (!MpPlRay(cam, mouse, out var o, out var dir)
                     || !GizmoMath.RayPlane(o, dir, _plLineP, PlaceMath.Up, out var g)) return;   // above the horizon: hold
-                PlaceMath.ToOffsets(g - _plGround0, p.AnchorYaw, out double ds, out double df);
-                p.Side = PlaceMath.ClampSide(_plS0 + ds);
-                p.Fwd = PlaceMath.ClampFwd(_plF0 + df);
+                PlaceMath.ToOffsets(g - _plGround0, p.AnchorYaw, p.SideSign, out double ds, out double df);
+                p.Side = PlaceMath.Clamp(_plS0 + ds, p.SideMax);
+                p.Fwd = PlaceMath.Clamp(_plF0 + df, p.FwdMax);
                 break;
             }
             case PlHRing:
@@ -259,13 +260,13 @@ internal sealed partial class MotionStudio
             {
                 if (!MpPlLineT(cam, mouse, out double t)) return;   // pointer ray along the line / behind: hold
                 double dt = t - _plLineT0;
-                if (_plDrag == PlHX) p.Side = PlaceMath.ClampSide(_plS0 + dt);
-                else if (_plDrag == PlHZ) p.Fwd = PlaceMath.ClampFwd(_plF0 + dt);
-                else p.Up = PlaceMath.ClampUp(_plU0 + dt);
+                if (_plDrag == PlHX) p.Side = PlaceMath.Clamp(_plS0 + dt, p.SideMax);   // the arrow IS the (signed) side axis
+                else if (_plDrag == PlHZ) p.Fwd = PlaceMath.Clamp(_plF0 + dt, p.FwdMax);
+                else p.Up = PlaceMath.Clamp(_plU0 + dt, p.UpMax);
                 break;
             }
         }
-        MpPlaceApply(d);
+        MpPlaceApplyTarget();
         MpPlaceGizmoChanged();   // the popover follows on the 5 Hz step
     }
 

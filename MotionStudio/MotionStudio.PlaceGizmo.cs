@@ -12,6 +12,10 @@ namespace Stellar.PhotoStudio;
 //   red X / blue Z ARROWS = the ANCHOR's right / forward (user addendum: the same axes as the "X side" / "Z forward"
 //     sliders, so the X arrow moves only Side), green Y arrow = world up                              → one offset each
 //   yellow horizontal RING                       turn (Ctrl: 15° steps)                                → Turn
+// CAMERA BASE target (.CameraBase.cs): the same handles at the base point; the point is drawn as a small movie-camera
+// marker (white body, accent rim — prototype ms-place-camera.html) whose lens points back at the stage, plus a dashed
+// white FACING line along the turned stage front (anchor yaw + Turn) — not a handle. The red arrow is the base's signed
+// side axis (anchor-local −X), so it points the way + Side moves.
 // A hovered handle lights up (lighter + thicker); while one drags the others dim. Drawn only in Place mode, hidden while
 // Hide HUD is on (clean shots), at loading screens and outside the world. Input: .PlaceInput.cs; math: Place\GizmoMath.cs.
 //
@@ -29,13 +33,15 @@ internal sealed partial class MotionStudio
 {
     private const int PlOverlayOrder = 32748;
     private const int PlStellarMinOrder = 32749;   // framework UnityShieldInputReader.StellarMinSortingOrder (internal, mirrored)
-    private const int PlRing = 0, PlShaft = GizmoMath.RingSegs, PlHead = PlShaft + 3, PlPtOut = PlHead + 3, PlPtIn = PlPtOut + 1,
-                      PlCount = PlPtIn + 1;
+    private const int PlDashes = 4;
+    private const int PlRing = 0, PlDash = GizmoMath.RingSegs, PlShaft = PlDash + PlDashes, PlHead = PlShaft + 3, PlPtOut = PlHead + 3,
+                      PlPtIn = PlPtOut + 1, PlCount = PlPtIn + 1;
     // Handle ids (hover / drag).
     private const int PlHPoint = 0, PlHX = 1, PlHY = 2, PlHZ = 3, PlHRing = 4;
     // Screen px at UI scale 1 (prototype: ring rx 56, arrows ~80, point r 9 + 3 rim).
     private const float PlRingPx = 56f, PlArrowPx = 82f, PlHeadLen = 14f, PlHeadW = 13f, PlShaftW = 4f, PlRingW = 3f, PlHotW = 2f,
-                        PlPtOutPx = 24f, PlPtInPx = 15f, PlPtHot = 1.25f, PlHitPx = 8f;
+                        PlPtOutPx = 24f, PlPtInPx = 15f, PlPtHot = 1.25f, PlHitPx = 8f,
+                        PlCamPx = 38f, PlFaceLen = 0.95f, PlDashW = 2f;   // camera marker box, facing line (× arrow length)
 
     // Gizmo colours (prototype) — also the slider letters (.PlacePopover.cs).
     private static readonly ColorRgba PlaceAxisX = Rgb(0xff5555), PlaceAxisY = Rgb(0x55dd77), PlaceAxisZ = Rgb(0x5599ff),
@@ -67,8 +73,10 @@ internal sealed partial class MotionStudio
     private int _plHover = -1, _plDrag = -1;
     private Color _plAccent = Color.white;
     private ColorRgba _plAccentSrc;
-    private Texture2D? _plDiscTex, _plTriTex;
-    private Sprite? _plDisc, _plTri;
+    private Texture2D? _plDiscTex, _plTriTex, _plCamInTex, _plCamOutTex;
+    private Sprite? _plDisc, _plTri, _plCamIn, _plCamOut;
+    private bool _plPtCam;                        // the point images show the camera marker (sprites swapped)
+    private bool _plCamFlip, _plCamFlipApplied;   // marker mirrored: its lens points LEFT on screen
     private Camera? _plCam;
     private Transform? _plCamTr;   // cached: every `.transform` read makes a new interop wrapper (an allocation)
     private int _plCamCheck;
@@ -100,7 +108,7 @@ internal sealed partial class MotionStudio
             for (int i = 0; i < PlCount; i++)
             {
                 bool head = i >= PlHead && i < PlPtOut, pt = i >= PlPtOut;
-                var go = new GameObject(i < PlShaft ? "Ring" : i < PlHead ? "Shaft" : head ? "Head" : "Point");
+                var go = new GameObject(i < PlDash ? "Ring" : i < PlShaft ? "Facing" : i < PlHead ? "Shaft" : head ? "Head" : "Point");
                 var rt = go.AddComponent<RectTransform>();   // FIRST (typeof(RectTransform) in the ctor doesn't bind under Il2CppInterop)
                 go.transform.SetParent(root.transform, false);
                 rt.anchorMin = Vector2.zero; rt.anchorMax = Vector2.zero;
@@ -108,7 +116,7 @@ internal sealed partial class MotionStudio
                 var img = go.AddComponent<Image>();
                 if (pt) img.sprite = _plDisc;
                 else if (head) img.sprite = _plTri;
-                img.raycastTarget = true;   // the game's EventSystem "over UI" checks see a handle
+                img.raycastTarget = i < PlDash || i >= PlShaft;   // the game's EventSystem "over UI" checks see a handle
                 go.SetActive(false);
                 _plGo[i] = go; _plRt[i] = rt; _plImg[i] = img;
             }
@@ -117,6 +125,7 @@ internal sealed partial class MotionStudio
             root.SetActive(false);
             _plRoot = root;
             _plShown = false;
+            _plPtCam = false; _plCamFlipApplied = false;
             _plScaleLast = -1f;
         }
         catch (Exception ex) { _services.Log.Warning($"[MpStage] place: gizmo build failed {ApMsg(ex)}"); MpPlGzDestroy(); }
@@ -128,9 +137,9 @@ internal sealed partial class MotionStudio
         _plRoot = null;
         _plShown = false;
         Array.Clear(_plGo); Array.Clear(_plRt); Array.Clear(_plImg);
-        foreach (var o in new UnityEngine.Object?[] { _plDisc, _plTri, _plDiscTex, _plTriTex })
+        foreach (var o in new UnityEngine.Object?[] { _plDisc, _plTri, _plCamIn, _plCamOut, _plDiscTex, _plTriTex, _plCamInTex, _plCamOutTex })
             if (o != null) { try { UnityEngine.Object.Destroy(o); } catch { } }
-        _plDisc = _plTri = null; _plDiscTex = _plTriTex = null;
+        _plDisc = _plTri = _plCamIn = _plCamOut = null; _plDiscTex = _plTriTex = _plCamInTex = _plCamOutTex = null;
     }
 
     private void MpPlGzShow(bool on)
@@ -171,6 +180,56 @@ internal sealed partial class MotionStudio
         _plTri = Sprite.Create(_plTriTex, new Rect(0, 0, S, S), new Vector2(1f, 0.5f), 100f);
         _plDisc.hideFlags = HideFlags.HideAndDontSave;
         _plTri.hideFlags = HideFlags.HideAndDontSave;
+        MpPlCamSprites();
+    }
+
+    // Camera marker, 32 px: body box + a lens hood flaring to the RIGHT (the prototype's marker). Fill = the shape; outline =
+    // the shape grown by 2.5 px, drawn under it in the accent (both at the same rect, so the rim is even). 4×4 supersampled.
+    private void MpPlCamSprites()
+    {
+        const int S = 32, SS = 4;
+        var fill = new Color[S * S];
+        var rim = new Color[S * S];
+        for (int y = 0; y < S; y++)
+            for (int x = 0; x < S; x++)
+            {
+                int inF = 0, inR = 0;
+                for (int sy = 0; sy < SS; sy++)
+                    for (int sx = 0; sx < SS; sx++)
+                    {
+                        float fx = x + (sx + 0.5f) / SS, fy = y + (sy + 0.5f) / SS;
+                        if (MpPlCamShape(fx, fy, 0f)) inF++;
+                        if (MpPlCamShape(fx, fy, 2.5f)) inR++;
+                    }
+                fill[y * S + x] = new Color(1f, 1f, 1f, inF / (float)(SS * SS));
+                rim[y * S + x] = new Color(1f, 1f, 1f, inR / (float)(SS * SS));
+            }
+        _plCamInTex = MpPlTex(S, fill);
+        _plCamOutTex = MpPlTex(S, rim);
+        _plCamIn = Sprite.Create(_plCamInTex, new Rect(0, 0, S, S), new Vector2(0.5f, 0.5f), 100f);
+        _plCamOut = Sprite.Create(_plCamOutTex, new Rect(0, 0, S, S), new Vector2(0.5f, 0.5f), 100f);
+        _plCamIn.hideFlags = HideFlags.HideAndDontSave;
+        _plCamOut.hideFlags = HideFlags.HideAndDontSave;
+    }
+
+    // Inside the camera silhouette grown by g: body x 3..20, y 10..22 (centre 16); hood x 20..29, half-height 2.5 → 6.5.
+    private static bool MpPlCamShape(float x, float y, float g)
+    {
+        if (x >= 3f - g && x <= 20f + g && y >= 10f - g && y <= 22f + g) return true;
+        if (x < 18f - g || x > 29f + g) return false;
+        float hh = 2.5f + 4f * Math.Clamp((x - 20f) / 9f, 0f, 1f) + g;
+        return MathF.Abs(y - 16f) <= hh;
+    }
+
+    // Point images ↔ the target: disc (copy) or camera marker (camera base). Cold (a target switch); sizes re-applied.
+    private void MpPlPointLook()
+    {
+        if (_plPtCam == _plCamBase || _plImg[PlPtOut] == null) return;
+        _plPtCam = _plCamBase;
+        _plImg[PlPtOut]!.sprite = _plPtCam ? _plCamOut : _plDisc;
+        _plImg[PlPtIn]!.sprite = _plPtCam ? _plCamIn : _plDisc;
+        _plAw[PlPtOut] = _plAw[PlPtIn] = -1f;
+        _plAc[PlPtOut] = _plAc[PlPtIn] = -1;
     }
 
     private static Texture2D MpPlTex(int s, Color[] px)
@@ -187,11 +246,13 @@ internal sealed partial class MotionStudio
     {
         Matrix4x4 v = cam.worldToCameraMatrix, pm = cam.projectionMatrix;
         MpPlFill(ref _plPr, pm, v, cam.pixelRect);
-        var pivot = PlaceMath.World(p.Anchor, p.AnchorYaw, p.Side, p.Fwd, p.Up);
+        var pivot = p.Pivot;
+        // the camera base's facing line turns with Turn: part of the "moved" key (0 for a copy — no line)
+        double faceYaw = _plCamBase ? p.AnchorYaw + p.Turn + 1000.0 : p.AnchorYaw;
         if (_plGeoFresh && _plPr.SameAs(_plPrLast) && pivot.X == _plPivLast.X && pivot.Y == _plPivLast.Y && pivot.Z == _plPivLast.Z
-            && p.AnchorYaw == _plYawLast && _plUiScale == _plScaleLast) return;   // nothing moved: last frame's geometry stands
+            && faceYaw == _plYawLast && _plUiScale == _plScaleLast) return;   // nothing moved: last frame's geometry stands
         _plGeoFresh = true;
-        _plPrLast = _plPr; _plPivLast = pivot; _plYawLast = p.AnchorYaw; _plScaleLast = _plUiScale;
+        _plPrLast = _plPr; _plPivLast = pivot; _plYawLast = faceYaw; _plScaleLast = _plUiScale;
         _plPivot = pivot;
         Array.Fill(_plOn, false);
         _plGeoOk = _plPr.Project(pivot, out double cx, out double cy, out double w);
@@ -199,7 +260,7 @@ internal sealed partial class MotionStudio
         _plCx = (float)cx; _plCy = (float)cy;
         _plMpp = _plPr.MetresPerPx(w);
         _plRingR = PlRingPx * _plUiScale * _plMpp;
-        _plAxis[PlHX] = PlaceMath.Right(p.AnchorYaw); _plAxis[PlHY] = PlaceMath.Up; _plAxis[PlHZ] = PlaceMath.Forward(p.AnchorYaw);
+        _plAxis[PlHX] = p.SideAxis; _plAxis[PlHY] = PlaceMath.Up; _plAxis[PlHZ] = PlaceMath.Forward(p.AnchorYaw);
         // ring: 33 projected points → 32 segments round world up
         GizmoMath.RingBasis(PlaceMath.Up, out var u, out var vv);
         for (int s = 0; s <= GizmoMath.RingSegs; s++)
@@ -229,9 +290,28 @@ internal sealed partial class MotionStudio
             MpPlSet(PlShaft + a, cx, cy, cx + (tx - cx) * f, cy + (ty - cy) * f);
             MpPlSet(PlHead + a, cx, cy, tx, ty);
         }
+        if (_plCamBase) MpPlFacing(p, pivot, len, cx);
         _plOn[PlPtOut] = _plOn[PlPtIn] = true;
         MpPlSet(PlPtOut, cx, cy, cx, cy);
         MpPlSet(PlPtIn, cx, cy, cx, cy);
+    }
+
+    // Camera base: 4 dashes along the turned stage front, from just outside the marker to PlFaceLen × the arrow length; the
+    // marker's lens points the other way (the camera looks back at the stage) → mirrored when the front runs right on screen.
+    private void MpPlFacing(MpPlace p, V3 pivot, double len, double cx)
+    {
+        var f = PlaceMath.Forward(p.AnchorYaw + p.Turn);
+        double total = len * PlFaceLen, step = total / (2 * PlDashes);
+        double t0 = PlCamPx * 0.5 * _plUiScale * _plMpp;
+        for (int k = 0; k < PlDashes; k++)
+        {
+            double a = t0 + (total - t0) * (2 * k) / (2.0 * PlDashes - 1), b = a + step;
+            bool on = _plPr.Project(pivot + f * a, out double x0, out double y0, out _)
+                      & _plPr.Project(pivot + f * b, out double x1, out double y1, out _);
+            _plOn[PlDash + k] = on;
+            if (on) MpPlSet(PlDash + k, x0, y0, x1, y1);
+        }
+        if (_plPr.Project(pivot + f * total, out double fx, out _, out _)) _plCamFlip = fx > cx;
     }
 
     private void MpPlSet(int i, double x0, double y0, double x1, double y1)
@@ -260,7 +340,7 @@ internal sealed partial class MotionStudio
 
     // ── apply (writes only what changed) ──────────────────────────────────────────────────────────────────────────
     private static int MpPlHandleOf(int i) =>
-        i < PlShaft ? PlHRing : i < PlHead ? PlHX + (i - PlShaft) : i < PlPtOut ? PlHX + (i - PlHead) : PlHPoint;
+        i < PlDash ? PlHRing : i < PlShaft ? -1 : i < PlHead ? PlHX + (i - PlShaft) : i < PlPtOut ? PlHX + (i - PlHead) : PlHPoint;
 
     private void MpPlGzApply()
     {
@@ -268,6 +348,14 @@ internal sealed partial class MotionStudio
         if (a != _plAccentSrc) { _plAccentSrc = a; _plAccent = new Color(a.R, a.G, a.B, 1f); Array.Fill(_plAc, -1); }
         int hot = _plDrag >= 0 ? _plDrag : _plHover;
         float k = Math.Max(1f, _plUiScale);
+        MpPlPointLook();
+        if (_plPtCam && _plCamFlip != _plCamFlipApplied && _plRt[PlPtOut] != null)
+        {
+            _plCamFlipApplied = _plCamFlip;
+            var sc = new Vector3(_plCamFlip ? -1f : 1f, 1f, 1f);
+            _plRt[PlPtOut]!.localScale = sc;
+            _plRt[PlPtIn]!.localScale = sc;
+        }
         for (int i = 0; i < PlCount; i++)
         {
             var rt = _plRt[i];
@@ -285,10 +373,10 @@ internal sealed partial class MotionStudio
                 float dx = _plX1[i] - _plX0[i], dy = _plY1[i] - _plY0[i];
                 ang = MathF.Atan2(dy, dx) * (180f / MathF.PI);
                 len = line ? MathF.Sqrt(dx * dx + dy * dy) : PlHeadLen * _plUiScale * (state == 1 ? 1.15f : 1f);
-                wid = line ? ((i < PlShaft ? PlRingW : PlShaftW) + (state == 1 ? PlHotW : 0f)) * k
+                wid = line ? (i >= PlDash && i < PlShaft ? PlDashW : (i < PlDash ? PlRingW : PlShaftW) + (state == 1 ? PlHotW : 0f)) * k
                            : PlHeadW * _plUiScale * (state == 1 ? 1.15f : 1f);
             }
-            else len = wid = (i == PlPtOut ? PlPtOutPx : PlPtInPx) * _plUiScale * (state == 1 ? PlPtHot : 1f);
+            else len = wid = (_plPtCam ? PlCamPx : i == PlPtOut ? PlPtOutPx : PlPtInPx) * _plUiScale * (state == 1 ? PlPtHot : 1f);
             if (Math.Abs(ax - _plAx[i]) > 0.25f || Math.Abs(ay - _plAy[i]) > 0.25f)
             { _plAx[i] = ax; _plAy[i] = ay; rt.anchoredPosition = new Vector2(ax, ay); }
             if (Math.Abs(len - _plAl[i]) > 0.25f || wid != _plAw[i]) { _plAl[i] = len; _plAw[i] = wid; rt.sizeDelta = new Vector2(len, wid); }
@@ -300,6 +388,7 @@ internal sealed partial class MotionStudio
     private Color MpPlColor(int i, int h, int state)
     {
         if (i == PlPtIn) return new Color(1f, 1f, 1f, state == 2 ? 0.35f : 1f);
+        if (h < 0) return new Color(1f, 1f, 1f, state == 2 ? 0.3f : 0.85f);   // the camera base's facing dashes
         ColorRgba c = h switch { PlHX => PlaceAxisX, PlHY => PlaceAxisY, PlHZ => PlaceAxisZ, PlHRing => PlaceRing, _ => default };
         var u = h == PlHPoint ? _plAccent : new Color(c.R, c.G, c.B, 1f);
         if (state == 1) u = Color.Lerp(u, Color.white, 0.45f);

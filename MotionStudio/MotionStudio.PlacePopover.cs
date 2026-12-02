@@ -15,7 +15,11 @@ namespace Stellar.PhotoStudio;
 // Slider labels (user addendum 12-02): a bold axis letter in its gizmo colour (X red / Z blue / Y green — the same colours
 // as the in-world arrows, .PlaceGizmo.cs) + the localized word; Turn has no letter. Letters are not localized.
 // Sliders are the house small square knob (SquareHandle, 14). Values: MotionStudio.Place.cs (5 Hz while the gizmo drags).
-// Placement: beside the card (left of it, else right of the clicked icon), clamped to the canvas. OnClickWithRect is SCREEN
+// CAMERA BASE twin (approved prototype ms-place-camera.html): its own window from the same builder (BuildPlaceRoot(cam)):
+// camera glyph tile, "Camera base" / "CAMERA · PLACE", "from your spot", the CAMERA-panel ranges, FACING = Turn + the three
+// degree chips only, pills Done · Reset (no "To me" — the base is always measured from your spot at Play all).
+// Placement: beside the card (left of it, else right of the clicked icon), clamped to the canvas; the camera popover right
+// of the Motion Studio window (beside the CAMERA panel), else left of it. OnClickWithRect is SCREEN
 // px, SetRect takes CANVAS units; the first-ever open mounts after our SetRect → re-asserted for a few frames (.FixesTip.cs).
 internal sealed partial class MotionStudio
 {
@@ -31,7 +35,7 @@ internal sealed partial class MotionStudio
     // ("Selesai" ≈ 53, + the check), To me 110 ("Sa tabi ko" ≈ 75, "自分の所へ" ≈ 65), Reset 90 ("リセット" ≈ 52, "I-reset" ≈ 53).
     private const float PlDoneLabelW = 56f, PlToMeW = 110f, PlResetW = 90f;
 
-    private IWindowControl? _plPop;
+    private IWindowControl? _plPop, _plCamPop, _plPopFor;   // copy popover, camera base popover, the one being placed
     private WindowRect _plPopRect;
     private int _plPopTicks, _plPopBudget;
     private bool _plPopSub, _plCloseHover;
@@ -49,34 +53,58 @@ internal sealed partial class MotionStudio
                 Category:    WindowCategory.Tools,
                 Style:       WindowPanelStyle.GlassMenu)
             { Draggable = true, Closable = true, StartVisible = false, ShowTitleBar = false, ShouldRender = MpInWorld },
-            Root: BuildPlaceRoot(),
+            Root: BuildPlaceRoot(cam: false),
             OnClose: () => MpPlaceExit("popover closed")));
         _windows.Add(w);
         _plPop = w;
+        var c = _services.Windows.Register(new WindowRegistration(
+            Spec: new WindowSpec(
+                Id:          "photostudio.motionstudio.placecam",
+                Title:       _loc.T("ms.place.camTitle"),
+                DefaultRect: new WindowRect(MathF.Min(2100f, 2540f - PlPopW), 20f, PlPopW, 0f),
+                Category:    WindowCategory.Tools,
+                Style:       WindowPanelStyle.GlassMenu)
+            { Draggable = true, Closable = true, StartVisible = false, ShowTitleBar = false, ShouldRender = MpInWorld },
+            Root: BuildPlaceRoot(cam: true),
+            OnClose: () => MpPlaceExit("popover closed")));
+        _windows.Add(c);
+        _plCamPop = c;
     }
 
-    private bool MpPlacePopShown => _plPop?.IsShown == true;
+    private bool MpPlacePopShown => (_plCamBase ? _plCamPop : _plPop)?.IsShown == true;
 
     // `at` = the clicked move icon, screen px. Opening from hidden lands on top by itself (Rule 5); switching copies while it
     // is open re-anchors it and fronts it (the click activated the Motion Studio window above it — house recipe).
-    private void MpPlaceOpenPopover(WindowRect at, bool switching)
+    private void MpPlaceOpenPopover(WindowRect at, bool switching, bool cam)
     {
-        if (_plPop == null) return;
+        var pop = cam ? _plCamPop : _plPop;
+        if (pop == null) return;
         var fw = _services.Framework;
         float k = fw.ScreenWidth > 0 && fw.CanvasWidth > 1f ? fw.CanvasWidth / fw.ScreenWidth : 1f;   // screen px → canvas
         float bx = at.X * k, by = at.Y * k, bw = at.Width * k;
         float cw = fw.CanvasWidth > 1f ? fw.CanvasWidth : fw.ScreenWidth;
         float ch = fw.CanvasHeight > 1f ? fw.CanvasHeight : fw.ScreenHeight;
-        float cardLeft = bx + bw + MsCardPadX + MsCardRowGap + MsIconW - MsCardW;   // the icon sits left of the ✕ slot
-        float x = cardLeft - 12f - PlPopW;                                           // beside the card, on its left
-        if (x < 10f) x = bx + bw + MsCardRowGap + MsIconW + 24f;                    // no room: right of the card's ✕
+        float x;
+        if (cam)
+        {
+            float winRight = bx + bw + 10f + 12f;                                    // CAMERA panel pad + GlassMenu inset
+            x = winRight + 12f;                                                      // beside the window, on its right
+            if (x + PlPopW > cw - 10f) x = winRight - MsWinW - 12f - PlPopW;        // no room: left of the window
+        }
+        else
+        {
+            float cardLeft = bx + bw + MsCardPadX + MsCardRowGap + MsIconW - MsCardW;   // the icon sits left of the ✕ slot
+            x = cardLeft - 12f - PlPopW;                                                 // beside the card, on its left
+            if (x < 10f) x = bx + bw + MsCardRowGap + MsIconW + 24f;                    // no room: right of the card's ✕
+        }
         x = Math.Clamp(x, 10f, MathF.Max(10f, cw - PlPopW - 10f));
         float y = Math.Clamp(by - 12f, 10f, MathF.Max(10f, ch - 520f));
         _plPopRect = new WindowRect(x, y, PlPopW, 0f);
-        bool wasShown = _plPop.IsShown;
-        _plPop.SetVisible(true);
-        _plPop.SetRect(_plPopRect);
-        if (switching && wasShown) _plPop.BringToFront();
+        bool wasShown = pop.IsShown;
+        _plPopFor = pop;
+        pop.SetVisible(true);
+        pop.SetRect(_plPopRect);
+        if (switching && wasShown) pop.BringToFront();
         _plPopTicks = 4;
         _plPopBudget = 30;
         if (!_plPopSub) { _services.Framework.Update += MpPlacePopTick; _plPopSub = true; }
@@ -84,9 +112,10 @@ internal sealed partial class MotionStudio
 
     private void MpPlacePopTick(float _)
     {
-        if (_plPop == null || --_plPopBudget < 0 || _plPopTicks <= 0) { MpPlacePopUnsub(); return; }
-        if (!_plPop.IsShown) return;   // first open: not mounted yet
-        _plPop.SetRect(_plPopRect);
+        var pop = _plPopFor;
+        if (pop == null || --_plPopBudget < 0 || _plPopTicks <= 0) { MpPlacePopUnsub(); return; }
+        if (!pop.IsShown) return;   // first open: not mounted yet
+        pop.SetRect(_plPopRect);
         _plPopTicks--;
     }
 
@@ -100,9 +129,10 @@ internal sealed partial class MotionStudio
     {
         MpPlacePopUnsub();
         _plPop?.SetVisible(false);
+        _plCamPop?.SetVisible(false);
     }
 
-    private string MpPlName() => _plD is { } d ? MpRowName(MpSlotOf(d)) : "";
+    private string MpPlName() => _plCamBase ? L("ms.place.camTitle") : _plD is { } d ? MpRowName(MpSlotOf(d)) : "";
 
     private string MpPlHint()
     {
@@ -116,15 +146,16 @@ internal sealed partial class MotionStudio
     }
 
     // ── layout ────────────────────────────────────────────────────────────────────────────────────────────────────
-    private HudElement BuildPlaceRoot() => new ColumnElement(new HudElement[]
+    // cam: the camera base popover (its own window, same layout + handlers; ranges / chips / pills per the prototype).
+    private HudElement BuildPlaceRoot(bool cam) => new ColumnElement(new HudElement[]
     {
         new RowElement(new HudElement[]
         {
-            AccentIconBox(MpMoveHeadPng, PlTile, (int)PlTileGlyph),
+            AccentIconBox(cam ? MpCamHeadPng : MpMoveHeadPng, PlTile, (int)PlTileGlyph),
             new CellElement(new ColumnElement(new HudElement[]
             {
                 new TextElement(MpPlName, Color: () => TextColor(), NoWrap: true, FontSize: 14) { Bold = true, Ellipsize = true },
-                new TextElement(() => MsUpper(L("ms.place.sub")), Color: () => MutedColor(), NoWrap: true, FontSize: 11)
+                new TextElement(() => MsUpper(L(cam ? "ms.place.camSub" : "ms.place.sub")), Color: () => MutedColor(), NoWrap: true, FontSize: 11)
                     { Bold = true, Ellipsize = true },
             }, Gap: 1f), Weight: 1f),
             new BubbleElement(new SelectableElement(new RowElement(new HudElement[]
@@ -139,32 +170,38 @@ internal sealed partial class MotionStudio
                 CornerRadius = RoundRadius(PlCloseW), PaddingX = 0f, PaddingY = 0f,
             },
         }, Gap: 10f),
-        SectionPanel(() => L("ms.place.position"), () => L("ms.place.fromSpot"),
-            MpPlSlider(PlSide, "X", PlaceAxisX, "ms.place.side", -(float)PlaceMath.SideMax, (float)PlaceMath.SideMax),
-            MpPlSlider(PlFwd, "Z", PlaceAxisZ, "ms.place.forward", -(float)PlaceMath.FwdMax, (float)PlaceMath.FwdMax),
-            MpPlSlider(PlUp, "Y", PlaceAxisY, "ms.place.height", -(float)PlaceMath.UpMax, (float)PlaceMath.UpMax)),
+        SectionPanel(() => L("ms.place.position"), () => L(cam ? "ms.place.fromYou" : "ms.place.fromSpot"),
+            MpPlSlider(PlSide, "X", PlaceAxisX, "ms.place.side", cam ? MsCamSideMax : PlaceMath.SideMax),
+            MpPlSlider(PlFwd, "Z", PlaceAxisZ, "ms.place.forward", cam ? MsCamFwdMax : PlaceMath.FwdMax),
+            MpPlSlider(PlUp, "Y", PlaceAxisY, "ms.place.height", cam ? MsCamHeightMax : PlaceMath.UpMax)),
         SectionPanel(() => L("ms.place.facing"), null,
-            MpPlSlider(PlTurn, null, default, "ms.place.turn", -(float)PlaceMath.TurnMax, (float)PlaceMath.TurnMax),
-            new RowElement(new HudElement[]
+            MpPlSlider(PlTurn, null, default, "ms.place.turn", PlaceMath.TurnMax),
+            new RowElement(cam
+                ? new HudElement[] { MpPlDegChip(-90), MpPlDegChip(180), MpPlDegChip(90) }
+                : new HudElement[]
+                {
+                    MpPlDegChip(-90), MpPlDegChip(180), MpPlDegChip(90),
+                    MpPlChip(() => L("ms.place.faceMe"), PlFaceMeW, MpPlaceFaceMe),
+                    MpPlChip(() => L("ms.place.faceCam"), PlFaceCamW, MpPlaceFaceCamera),
+                }, Gap: PlChipGap)),
+        new RowElement(cam
+            ? new HudElement[] { MpPlDoneButton(), NeutralButton(() => L("ms.place.reset"), MpPlaceReset, PlResetW - MpPillInset) }
+            : new HudElement[]
             {
-                MpPlChip(() => "-90°", PlDegChipW, () => MpPlaceTurnBy(-90)),
-                MpPlChip(() => "180°", PlDegChipW, () => MpPlaceTurnBy(180)),
-                MpPlChip(() => "+90°", PlDegChipW, () => MpPlaceTurnBy(90)),
-                MpPlChip(() => L("ms.place.faceMe"), PlFaceMeW, MpPlaceFaceMe),
-                MpPlChip(() => L("ms.place.faceCam"), PlFaceCamW, MpPlaceFaceCamera),
-            }, Gap: PlChipGap)),
-        new RowElement(new HudElement[]
-        {
-            MpPlDoneButton(),
-            NeutralButton(() => L("ms.place.toMe"), MpPlaceToMe, PlToMeW - MpPillInset),
-            NeutralButton(() => L("ms.place.reset"), MpPlaceReset, PlResetW - MpPillInset),
-        }, Gap: 6f),
+                MpPlDoneButton(),
+                NeutralButton(() => L("ms.place.toMe"), MpPlaceToMe, PlToMeW - MpPillInset),
+                NeutralButton(() => L("ms.place.reset"), MpPlaceReset, PlResetW - MpPillInset),
+            }, Gap: 6f),
         new TextElement(MpPlHint, Color: () => MutedColor(), FontSize: 12),
     }, Gap: 8f);
 
     // One slider row: [letter + word] (fixed label column) · slider · right-aligned signed value (steady baseline).
-    private HudElement MpPlSlider(int axis, string? letter, ColorRgba letterColor, string wordKey, float min, float max)
+    private HudElement MpPlDegChip(int deg) =>
+        MpPlChip(() => deg == 180 ? "180°" : deg < 0 ? "-90°" : "+90°", PlDegChipW, () => MpPlaceTurnBy(deg));
+
+    private HudElement MpPlSlider(int axis, string? letter, ColorRgba letterColor, string wordKey, double range)
     {
+        float min = -(float)range, max = (float)range;
         var steady = new MsSteadyText();
         var word = new TextElement(() => L(wordKey), Color: () => TextColor(), NoWrap: true, FontSize: 12) { Bold = true, Ellipsize = true };
         HudElement label = letter == null

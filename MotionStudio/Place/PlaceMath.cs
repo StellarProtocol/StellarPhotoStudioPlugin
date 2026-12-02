@@ -12,6 +12,13 @@ namespace Stellar.PhotoStudio;
 // Quaternion.AngleAxis(ψ, up) and Q4.AxisAngle(up, ψ), so the yaw read back from a game rotation round-trips.
 // The gizmo's red / blue arrows ARE these right / forward axes (user addendum 12-02: "X side" slider = X arrow), the green
 // arrow is world up; only the free-drag point works on the ground plane and is converted back with ToOffsets.
+//
+// The CAMERA BASE (MotionStudio.CameraBase.cs) is the same anchor ⊕ offsets with ONE difference: its "X side" runs along
+// the stage right AS THE MMD CAMERA SEES IT = anchor-local −X (the converter's yaw 180 maps MMD +X, the camera's right,
+// onto local −X — the CAMERA panel's Side since 12-01). sideSign −1 flips the side axis, and the gizmo's red arrow is drawn
+// on that flipped axis, so dragging X still moves only Side, in the arrow's direction. Forward stays the anchor's +Z.
+// Side / Forward are along the UNTURNED anchor axes (like a copy); Turn spins the whole camera path about the BASE point:
+// path(local) = base + yaw(anchorYaw + turn)·local (TurnedPath).
 internal static class PlaceMath
 {
     public const double SideMax = 30.0, FwdMax = 30.0, UpMax = 30.0, TurnMax = 180.0;   // copies: ±30 m on every axis (user 12-02)
@@ -21,9 +28,23 @@ internal static class PlaceMath
     public static V3 Right(double yawDeg) { double r = yawDeg * Math.PI / 180.0; return new V3(Math.Cos(r), 0, -Math.Sin(r)); }
     public static V3 Forward(double yawDeg) { double r = yawDeg * Math.PI / 180.0; return new V3(Math.Sin(r), 0, Math.Cos(r)); }
 
+    /// <summary>Side of the MMD camera base: the stage right seen from the camera = anchor-local −X.</summary>
+    public const double CamSideSign = -1.0;
+
+    /// <summary>The axis "X side" moves along: the anchor's right, flipped by <paramref name="sideSign"/> (−1 = camera base).</summary>
+    public static V3 SideAxis(double yawDeg, double sideSign) => Right(yawDeg) * sideSign;
+
     /// <summary>World foot position of a copy: anchor + side·right + fwd·forward + up·Y (anchor frame).</summary>
     public static V3 World(V3 anchor, double anchorYaw, double side, double fwd, double up) =>
         anchor + Right(anchorYaw) * side + Forward(anchorYaw) * fwd + Up * up;
+
+    /// <summary>World point with a signed side axis (camera base: sideSign = CamSideSign).</summary>
+    public static V3 World(V3 anchor, double anchorYaw, double side, double fwd, double up, double sideSign) =>
+        anchor + SideAxis(anchorYaw, sideSign) * side + Forward(anchorYaw) * fwd + Up * up;
+
+    /// <summary>A camera-path point: <paramref name="local"/> (the camera's anchor-frame offset) turned by the anchor yaw +
+    /// Turn about the BASE point — Turn pivots the whole path round the base, not round the world origin.</summary>
+    public static V3 TurnedPath(V3 basePt, double anchorYaw, double turn, V3 local) => basePt + YawRot(anchorYaw + turn).Rotate(local);
 
     /// <summary>World facing (yaw degrees, wrapped) of a copy.</summary>
     public static double WorldYaw(double anchorYaw, double turn) => WrapDeg(anchorYaw + turn);
@@ -36,9 +57,17 @@ internal static class PlaceMath
         fwd = V3.Dot(flat, Forward(anchorYaw));
     }
 
+    /// <summary>ToOffsets with a signed side axis (camera base).</summary>
+    public static void ToOffsets(V3 worldDelta, double anchorYaw, double sideSign, out double side, out double fwd)
+    {
+        ToOffsets(worldDelta, anchorYaw, out side, out fwd);
+        side *= sideSign;
+    }
+
     public static double ClampSide(double v) => Math.Clamp(v, -SideMax, SideMax);
     public static double ClampFwd(double v) => Math.Clamp(v, -FwdMax, FwdMax);
     public static double ClampUp(double v) => Math.Clamp(v, -UpMax, UpMax);
+    public static double Clamp(double v, double max) => Math.Clamp(v, -max, max);
 
     /// <summary>Degrees wrapped into (−180, 180]; 180 stays 180, −180 becomes 180.</summary>
     public static double WrapDeg(double d)

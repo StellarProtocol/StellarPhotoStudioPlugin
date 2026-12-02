@@ -77,8 +77,11 @@ internal sealed partial class MotionStudio
         _mpOffset = (float)(Math.Round(Math.Clamp(double.IsFinite(mo) ? mo : 0, -MsOffsetMax, MsOffsetMax) * 100.0) / 100.0);
         _mpCamOffset = Math.Round(Math.Clamp(double.IsFinite(co) ? co : 0, -MsOffsetMax, MsOffsetMax) * 100.0) / 100.0 * 30.0;
         var c = doc?.Camera;
-        _mpCamTuneH = MpTuneH(c?.Height ?? 0); _mpCamTuneD = MpTuneD(c?.Distance ?? 0);
-        _mpCamTuneS = MpTuneS(c?.Side ?? 0); _mpCamTuneZ = MpTuneZ(c?.Zoom ?? 1.0);
+        _mpCamPl.Up = MpTuneH(c?.Height ?? 0); _mpCamTuneD = MpTuneD(c?.Distance ?? 0);
+        _mpCamPl.Side = MpTuneS(c?.Side ?? 0); _mpCamTuneZ = MpTuneZ(c?.Zoom ?? 1.0);
+        _mpCamPl.Fwd = MpTuneF(c?.Forward ?? 0); _mpCamPl.Turn = MpTuneT(c?.Turn ?? 0);   // camera base (.CameraBase.cs)
+        MpCamBaseRefresh();
+        _plShDirty = true;
     }
 
     private MsSongSummary MsSummary(MsSong s)
