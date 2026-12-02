@@ -517,6 +517,7 @@
   "ps.keys.ui": "UI ng laro · itago ang hint ng key",
   "ps.keys.note": "Palitan ang mga key ng Photo Studio sa Stellar Settings › Hotkeys. Hindi nababago ang mga key ng free camera.",
   "ms.title": "Motion Studio",
+  "ms.beta": "BETA",
   "ms.hotkey.play": "Motion Studio: i-play lahat / ihinto",
   "ms.hotkey.pause": "Motion Studio: i-pause / ituloy",
   "ms.hotkey.window": "Motion Studio: ipakita / itago ang window",

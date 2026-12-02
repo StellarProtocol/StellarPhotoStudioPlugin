@@ -123,7 +123,8 @@ internal sealed partial class MotionStudio
     // ── layout ────────────────────────────────────────────────────────────────────────────────────────────────────
     private HudElement BuildMsRoot() => new ColumnElement(new HudElement[]
     {
-        ToolHeader(AccentIconBox(MpIconPng, ToolIconSize, ToolGlyphSize), () => L("ms.title"),
+        // BETA chip (user 12-02): the Add monster header's caution chip (MsTitleWithChip, Style.cs)
+        ToolHeader(AccentIconBox(MpIconPng, ToolIconSize, ToolGlyphSize), MsTitleWithChip(() => L("ms.title"), "ms.beta"),
             new RowElement(new HudElement[]
             {
                 MsCheck(() => _mpStatusCheck),

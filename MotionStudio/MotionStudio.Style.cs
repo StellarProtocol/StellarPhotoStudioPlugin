@@ -115,16 +115,40 @@ internal sealed partial class MotionStudio
 
     private HudElement ToolHeader(HudElement icon, string title, HudElement status) => ToolHeader(icon, () => title, status);
 
-    private HudElement ToolHeader(HudElement icon, Func<string> title, HudElement status) => new RowElement(
+    private HudElement ToolHeader(HudElement icon, Func<string> title, HudElement status) =>
+        ToolHeader(icon, new TextElement(title, Color: () => TextColor(), Emphasis: true, NoWrap: true), status);
+
+    // Title line as an element (a title + chip row, MsTitleWithChip).
+    private HudElement ToolHeader(HudElement icon, HudElement titleLine, HudElement status) => new RowElement(
         new HudElement[]
         {
             icon,
-            new ColumnElement(new HudElement[]
-            {
-                new TextElement(title, Color: () => TextColor(), Emphasis: true, NoWrap: true),
-                status,
-            }, Gap: 2f),
+            new ColumnElement(new HudElement[] { titleLine, status }, Gap: 2f),
         }, Gap: 10f);
+
+    // Header title + an amber CAUTION chip right of it (Add monster "EXPERIMENTAL" 2026-12-02, Motion Studio "BETA" 12-02).
+    // Chip: 20 px high (strut, no vertical padding — no taller than the emphasis title line, so the header / status don't
+    // move), r9 (side/2 − 1), bold 11, theme-live Caution — label in Caution (contrast-checked) on Caution@0.18 over the
+    // window background (the header sits on the window, not on a SectionPanel). It hugs its label (MaxWidth only guards the
+    // parent-cap collapse), so every locale fits and CJK stays short.
+    private const float MsCautionChipH = 20f;
+
+    private ColorRgba MsCautionChipFill() => Over(MsCaution() with { A = 0.18f }, Menu.MenuBackground);
+
+    private HudElement MsTitleWithChip(Func<string> title, string chipKey) => new RowElement(new HudElement[]
+    {
+        new TextElement(title, Color: () => TextColor(), Emphasis: true, NoWrap: true),
+        new BubbleElement(new RowElement(new HudElement[]
+        {
+            new SpacerElement(0f, MsCautionChipH),   // height strut
+            new TextElement(() => L(chipKey), Color: () => MsRateAmber(MsCautionChipFill()), NoWrap: true, FontSize: 11)
+                { Bold = true, CenterCaps = true },
+        }, Gap: 0.01f))
+        {
+            FillColorFn = () => MsCautionChipFill(), CornerRadius = RoundRadius(MsCautionChipH), PaddingX = 7f, PaddingY = 0f,
+            MaxWidth = 140f,
+        },
+    }, Gap: 6f);
 
     // ── pill buttons ──────────────────────────────────────────────────────────────────────────────────────────────
     // ONE build for every labelled button: a fill-tinted Bubble around a SelectableElement; a PillStrutHeight spacer on

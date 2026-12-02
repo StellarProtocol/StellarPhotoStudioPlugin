@@ -517,6 +517,7 @@
   "ps.keys.ui": "Game UI · hide the key hint",
   "ps.keys.note": "Change the Photo Studio keys in Stellar Settings › Hotkeys. The free camera keys are fixed.",
   "ms.title": "Motion Studio",
+  "ms.beta": "BETA",
   "ms.hotkey.play": "Motion Studio: play all / stop",
   "ms.hotkey.pause": "Motion Studio: pause / resume",
   "ms.hotkey.window": "Motion Studio: show / hide window",

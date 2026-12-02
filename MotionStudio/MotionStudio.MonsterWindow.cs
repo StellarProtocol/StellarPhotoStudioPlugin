@@ -229,36 +229,11 @@ internal sealed partial class MotionStudio
         SectionPanel(() => L("ms.mon.monsters"), () => L("ms.mon.monstersHint"), MpmListBody()),   // MotionStudio.MonsterRows.cs
     }, Gap: 8f);
 
-    // ToolHeader (Style.cs) with an amber "EXPERIMENTAL" chip right of the title (addendum 2026-12-02). Always shown, so the
-    // title never moves between states. Chip: 20 px high (strut, no vertical padding), r9 (side/2 − 1), bold 11, theme-live
-    // Caution — label in Caution (contrast-checked) on Caution@0.18 over the window background (the header sits on the
-    // window, not on a SectionPanel). It hugs its label (MaxWidth only guards the parent-cap collapse), so CJK stays short.
-    private const float MpmExpChipH = 20f;
-
-    private ColorRgba MpmExpFill() => Over(MsCaution() with { A = 0.18f }, Menu.MenuBackground);
-
-    private HudElement MpmHeader() => new RowElement(new HudElement[]
-    {
-        AccentIconBox(MpmIconPng, ToolIconSize, ToolGlyphSize),
-        new ColumnElement(new HudElement[]
-        {
-            new RowElement(new HudElement[]
-            {
-                new TextElement(() => L("ms.mon.title"), Color: () => TextColor(), Emphasis: true, NoWrap: true),
-                new BubbleElement(new RowElement(new HudElement[]
-                {
-                    new SpacerElement(0f, MpmExpChipH),   // height strut
-                    new TextElement(() => L("ms.mon.experimental"), Color: () => MsRateAmber(MpmExpFill()), NoWrap: true,
-                        FontSize: 11) { Bold = true, CenterCaps = true },
-                }, Gap: 0.01f))
-                {
-                    FillColorFn = () => MpmExpFill(), CornerRadius = RoundRadius(MpmExpChipH), PaddingX = 7f, PaddingY = 0f,
-                    MaxWidth = 140f,
-                },
-            }, Gap: 6f),
-            new TextElement(() => _mpmStatus, Color: () => MpmStatusColor(), NoWrap: true) { Ellipsize = true },
-        }, Gap: 2f),
-    }, Gap: 10f);
+    // ToolHeader (Style.cs) with an amber "EXPERIMENTAL" chip right of the title (addendum 2026-12-02; the chip is the shared
+    // MsCautionChip, Style.cs — Motion Studio's BETA chip is the same). Always shown, so the title never moves between states.
+    private HudElement MpmHeader() => ToolHeader(AccentIconBox(MpmIconPng, ToolIconSize, ToolGlyphSize),
+        MsTitleWithChip(() => L("ms.mon.title"), "ms.mon.experimental"),
+        new TextElement(() => _mpmStatus, Color: () => MpmStatusColor(), NoWrap: true) { Ellipsize = true });
 
     // TabChip (Style.cs) with a catalog KEY: the label is resolved at draw time (live language switch) and ellipsized in
     // its fixed cell. Same two-pill on/off swap and colours as TabChip.

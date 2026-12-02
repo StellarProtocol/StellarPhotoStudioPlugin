@@ -517,6 +517,7 @@
   "ps.keys.ui": "UI เกม · ซ่อนคำแนะนำปุ่ม",
   "ps.keys.note": "เปลี่ยนปุ่มของ Photo Studio ได้ที่ Stellar Settings › Hotkeys ส่วนปุ่มของกล้องอิสระเปลี่ยนไม่ได้",
   "ms.title": "สตูดิโอโมชัน",
+  "ms.beta": "เบต้า",
   "ms.hotkey.play": "Motion Studio: เล่นทั้งหมด/หยุด",
   "ms.hotkey.pause": "Motion Studio: หยุดชั่วคราว / เล่นต่อ",
   "ms.hotkey.window": "Motion Studio: แสดง/ซ่อนหน้าต่าง",
