@@ -119,10 +119,8 @@ internal sealed partial class MotionStudio
     }
 
     // ── live cells (.LiveBox.cs) ──────────────────────────────────────────────────────────────────────────────────
-    // Time label: 48 × 28 live box (fw 2.38+) — its changes re-lay-out only the box. Older framework: its own transparent,
-    // fixed-width bubble — a text change inside a BubbleElement re-measures the INNERMOST bubble only; this one's width
-    // never changes, so the PLAY panel's bubble isn't re-measured at every step of the clock (.LiveUi.cs). Either way the
-    // row's 28 px height strut rides in the time cell.
+    // Time label: 48 × 28 live box — its changes re-lay-out only the box, so the PLAY panel isn't re-measured at every step
+    // of the clock (.LiveUi.cs). The row's 28 px height strut rides in the time cell.
     private HudElement MsTimeCell()
     {
         var row = new RowElement(new HudElement[]
@@ -130,8 +128,7 @@ internal sealed partial class MotionStudio
             new SpacerElement(0f, PillHeight),
             new TextElement(MsNowLabel, Color: () => MutedColor(), Width: MsTimeW, NoWrap: true),
         }, Gap: 0.01f);
-        if (MsTryBox("ms.time", row, MsTimeW, PillHeight, out var box)) return box;
-        return new BubbleElement(row) { FillColor = Transparent, PaddingX = 0f, PaddingY = 0f, MaxWidth = MsTimeW };
+        return MsBox("ms.time", row, MsTimeW, PillHeight);
     }
 
     // Timeline: fills the row's leftover width, 28 high (the row's height), knob centred as before.
@@ -139,7 +136,7 @@ internal sealed partial class MotionStudio
     {
         var slider = new SliderElement(MpFrameGet, MpFrameSet, 0f, 1f, () => MpGroupActive || MsCanPose)
             { SquareHandle = true, HandleSize = 14f };
-        return MsTryBox("ms.seek", slider, 0f, PillHeight, out var box) ? box : slider;
+        return MsBox("ms.seek", slider, 0f, PillHeight);
     }
 
     // ── layout ────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -162,7 +159,7 @@ internal sealed partial class MotionStudio
             new RowElement(new HudElement[]
             {
                 new CellElement(MsTimeCell(), Width: MsTimeW),
-                // Live box (fw 2.38+, .LiveBox.cs): the knob step re-batches only the box. The box brings its own
+                // Live box (.LiveBox.cs): the knob step re-batches only the box. The box brings its own
                 // raycaster for the slider; the drop → seek is read from the mouse button (.Seek.cs), not the UI.
                 new CellElement(MsSeekSlider(), Weight: 1f),
                 new CellElement(new TextElement(MsLenLabel, Color: () => MutedColor(), Width: MsTimeW, Align: TextAlign.Right,

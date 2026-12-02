@@ -19,10 +19,8 @@ namespace Stellar.PhotoStudio;
 // the idle hand-back is only proven on player bodies. While Motion Studio dances with you, the list is off for you (a note) —
 // simpler and safer than stopping the dance from here; if Motion Studio starts dancing on you later, it takes over and your
 // pose file comes off (PoseEnded).
-// The copy's ZModel: Posing/PoseTargetModel.cs asks the framework's public IPosing.PosedModel (fw >= 2.38.0, bound once by
-// reflection — the plugin builds against 2.37) and falls back to reading the framework's private target fields on older
-// frameworks. Polled only while a pick waits (cold). If neither route answers, the pick waits and then fails with the
-// toast, nothing else breaks.
+// The copy's ZModel: the framework's public IPosing.PosedModel (fw 2.38.0; no game read, no allocation). Polled only while
+// a pick waits (cold). While it answers null the pick waits and then fails with the toast, nothing else breaks.
 // Lifetime: like a game pose the choice belongs to the scene — not saved across sessions; Reset this person / Remove copy /
 // a game pose / the scene ending / leaving the world / logout take it off (Reset this person with the hand-back to idle —
 // the person stays; on you always).
@@ -113,8 +111,7 @@ public sealed partial class Plugin
             if (state is PoseTargetState.Failed or PoseTargetState.Full or PoseTargetState.Released) { MmdDrop(key, s, failed: false); continue; }
             object? model = null;
             if (!p.Self && (state != PoseTargetState.Ready ||
-                            (model = PoseTargetModel.Of(_services.Posing, new EntityId(key), p.T, _services.Log.Info,
-                                _services.Log.Warning)) is null))
+                            (model = _services.Posing.PosedModel(new EntityId(key))) is null))
             {
                 if (_services.Framework.TimeNow - p.Since > MmdPickWait) MmdDrop(key, s, failed: true);
                 continue;

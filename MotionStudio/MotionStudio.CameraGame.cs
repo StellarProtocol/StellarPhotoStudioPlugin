@@ -134,31 +134,13 @@ internal sealed partial class MotionStudio
 
     // Hide HUD = ONE framework SceneVisibility token: GameHud (ZUiRoot.SetUIInvisible, the whole game UI root — a superset
     // of the Lua Z.UIMgr:HideAllActiveViews() this used before, and re-asserted by the framework after a cutscene / UI
-    // rebuild) + StellarHud (fw 2.38.0+: only Stellar windows of the HUD category; Tools windows such as this one stay
+    // rebuild) + StellarHud (only Stellar windows of the HUD category; Tools windows such as this one stay
     // up, so the player always has Stop / the chip — no Esc way-out needed, and Esc would open the game menu anyway).
     // NOT StellarOverlay: that hides every Stellar window, this one included. Nameplates are NOT hidden: the dancers
     // are players / copies. Tokens are ref-counted per layer, so a Photo Studio Hide All held at the same time keeps
     // its layers hidden when this one is released (and vice versa).
-    // fw 2.38.0 VisibilityLayers.StellarHud; replace with the enum member when the SDK is bumped
-    private const VisibilityLayers MsStellarHud = (VisibilityLayers)2097152;
+    private const VisibilityLayers MpCamHudLayers = VisibilityLayers.GameHud | VisibilityLayers.StellarHud;   // fw 2.38.0
     private IDisposable? _mpCamHudToken;
-    private VisibilityLayers _mpCamHudLayers;   // resolved once (MpCamHudLayers)
-
-    // GameHud, plus StellarHud only when the RUNNING framework is >= 2.38.0 (MsFwAtLeast, .LiveBox.cs — reads the loaded
-    // framework's FrameworkVersion, not the SDK's baked-in const). (On 2.37 the unknown bit would be harmless anyway —
-    // SceneVisibilityService only ORs it into the request and GameVisibilityBackend steps named layers only — but gating
-    // keeps the request honest.)
-    private VisibilityLayers MpCamHudLayers
-    {
-        get
-        {
-            if (_mpCamHudLayers != VisibilityLayers.None) return _mpCamHudLayers;
-            var layers = VisibilityLayers.GameHud;
-            if (MsFwAtLeast(2, 38)) layers |= MsStellarHud;
-            _services.Log.Info($"[MpCam] Hide HUD layers: {layers} (framework {_msFwRaw})");
-            return _mpCamHudLayers = layers;
-        }
-    }
 
     private void MpCamHud(bool hide)
     {

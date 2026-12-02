@@ -112,12 +112,12 @@ internal sealed partial class MotionStudio
         }, Gap: 0.01f, Justify: RowJustify.Center), Width: MsCheckUnits + 2f));
 
     // Header status line: takes the row's leftover width (fill + ellipsize, as MsFill). Playing, it carries the time and
-    // changes at every live step → a live box (fw 2.38+, .LiveBox.cs): fill width × MsFootH (the house 18 px line strut
+    // changes at every live step → a live box (.LiveBox.cs): fill width × MsFootH (the house 18 px line strut
     // for a 14 px text, as the footer), so a step re-lays-out only the box, not the whole window.
     private HudElement MsStatusCell()
     {
         var text = new TextElement(MsLiveStatus, Color: () => MpStatusColor(), Width: 1f, NoWrap: true) { Ellipsize = true };
-        return MsTryBox("ms.status", text, 0f, MsFootH, out var box) ? new CellElement(box, Weight: 1f) : MsFill(text);
+        return new CellElement(MsBox("ms.status", text, 0f, MsFootH), Weight: 1f);
     }
 
     // ── layout ────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -130,7 +130,7 @@ internal sealed partial class MotionStudio
             new RowElement(new HudElement[]
             {
                 MsCheck(() => _mpStatusCheck),
-                MsStatusCell(),   // playing: rebuilt with the time label (.LiveUi.cs), in a live box on fw 2.38+
+                MsStatusCell(),   // playing: rebuilt with the time label (.LiveUi.cs), in a live box
                 new TextElement(() => _mpStatusWarn, Color: () => EnsureContrast(MpWarnAmber, Menu.MenuBackground, PillMinContrast),
                     NoWrap: true),
             }, Gap: 4f)),

@@ -109,13 +109,13 @@ internal sealed partial class MotionStudio
     }
 
     // ── layout ────────────────────────────────────────────────────────────────────────────────────────────────────
-    // The frame box counts at the live step while playing: a 70 × 28 live box (fw 2.38+, .LiveBox.cs; the field is 28
+    // The frame box counts at the live step while playing: a 70 × 28 live box (.LiveBox.cs; the field is 28
     // high) so each new number re-lays-out only the box. The box gets its own raycaster for the field (click / type).
     private HudElement MpFrameBox()
     {
         var input = new InputElement(MpFrameBoxGet, MpFrameBoxSubmit, MpFrBoxW, MpFrameBoxChange)
             { SingleLine = true, Locked = () => !(MpGroupActive || MsCanPose) };
-        return MsTryBox("ms.frame", input, MpFrBoxW, PillHeight, out var box) ? box : input;
+        return MsBox("ms.frame", input, MpFrBoxW, PillHeight);
     }
 
     private HudElement MpFrameRow() => new RowElement(new HudElement[]

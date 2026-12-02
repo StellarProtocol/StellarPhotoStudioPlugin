@@ -14,11 +14,11 @@ namespace Stellar.PhotoStudio;
 //     (ForceRebuildLayoutImmediate of the whole PLAY panel + 2 settle measures → `bubbleMeasure` ~6/s, apply 1.4–2.6 ms).
 // Fixes: (1) one quantized "live time" sampled from the shared clock at MsLiveHz, so ALL live values change in the SAME
 // apply, at most MsLiveHz times a second (one re-layout per step, not one per value); (2) the knob also moves only when it
-// would move ≥ 1 px; (3) the time label sits in its own transparent fixed-width bubble (.PlayPanel.cs) — that tiny bubble
-// re-measures, its width never changes, so the PLAY panel's bubble is never dirtied; (4) the header line is rebuilt in
-// the same apply as the label (MsLiveStatus), not on the 10 Hz tick that may land one apply later. (5) fw 2.38+: the
-// four readouts this clock writes (time label, timeline slider, frame box, header status) sit in LiveBoxElements
-// (.LiveBox.cs), so a step re-lays-out / re-batches only those boxes, never the window — on 2.37 (1)–(4) still apply.
+// would move ≥ 1 px; (3) the time label first sat in its own transparent fixed-width bubble so the PLAY panel's bubble
+// was never dirtied — superseded by its live box, (5); (4) the header line is rebuilt in the same apply as the label
+// (MsLiveStatus), not on the 10 Hz tick that may land one apply later; (5) the four readouts this clock writes (time
+// label, timeline slider, frame box, header status) sit in LiveBoxElements (.LiveBox.cs), so a step re-lays-out /
+// re-batches only those boxes, never the window.
 // The dancers, faces, music and camera never read this: they keep the exact clock (MpSharedT) every frame.
 internal sealed partial class MotionStudio
 {
