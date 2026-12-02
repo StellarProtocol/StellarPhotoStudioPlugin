@@ -97,15 +97,16 @@ public sealed class MouthBakeTests
     public void I_is_ha05_plus_smile01_with_no_open_part()
     {
         // Option L2 (user 12-02): い must get WIDER with strength, never taller — no m_open_03 share.
-        Assert.Equal(1.0, MouthShapes.IHaDefault);
-        Assert.Equal(1.0, MouthShapes.ISmileDefault);
+        Assert.Equal(0.7, MouthShapes.IHaDefault);
+        Assert.Equal(0.7, MouthShapes.ISmileDefault);
         Assert.Equal(0.0, MouthShapes.IOpenDefault);
         var r = MouthBake.Bake(Input(Track(2, (VmdFace.I, new[] { 1f, 0.5f }))))!;
-        Assert.Equal(1.0 + 0.2, At(r, 1, 0, 0, 0), 5);   // ha_05 x 1 + smile_01 x 0.2
-        Assert.Equal(0.2, At(r, 1, 0, 1, 0), 5);         // smile_01 y only (open_03's y −1 contributes 0)
-        Assert.Equal(0.6, At(r, 1, 0, 0, 1), 5);
-        Assert.Equal(0.1, At(r, 1, 0, 1, 1), 5);
-        Assert.Equal(0.5 + 0.1 * 0.5, At(r, 2, 0, 0, 1), 5);   // smile_01's second bone is in the bake too
+        const double ha = MouthShapes.IHaDefault, sm = MouthShapes.ISmileDefault;
+        Assert.Equal(ha * 1.0 + sm * 0.2, At(r, 1, 0, 0, 0), 5);   // ha_05 x 1 + smile_01 x 0.2, each × its recipe share
+        Assert.Equal(sm * 0.2, At(r, 1, 0, 1, 0), 5);              // smile_01 y only (open_03's y −1 contributes 0)
+        Assert.Equal(0.5 * (ha * 1.0 + sm * 0.2), At(r, 1, 0, 0, 1), 5);
+        Assert.Equal(0.5 * sm * 0.2, At(r, 1, 0, 1, 1), 5);
+        Assert.Equal(0.5 + sm * 0.1 * 0.5, At(r, 2, 0, 0, 1), 5);   // smile_01's second bone is in the bake too
     }
 
     [Fact]
@@ -251,7 +252,7 @@ public sealed class MouthBakeTests
         {
             var bone = clips[vow[v]].Find(Hex(10))!;
             double end = clips[vow[v]].At(bone.Curve(0, 0)!, 0.25);
-            double coef = 1;
+            double coef = v == 1 ? MouthShapes.IHaDefault : 1;
             expect += ch[v].Item2[fr] * coef * end;
             if (v == 1) expect += ch[v].Item2[fr] * MouthShapes.IOpenDefault * clips["m_open_03"].At(clips["m_open_03"].Find(Hex(10))!.Curve(0, 0)!, 0.25);
             if (v == 1) expect += ch[v].Item2[fr] * MouthShapes.ISmileDefault * clips["m_smile_01"].At(clips["m_smile_01"].Find(Hex(10))!.Curve(0, 0)!, 0.25);

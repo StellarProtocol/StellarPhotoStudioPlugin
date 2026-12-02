@@ -26,7 +26,7 @@ internal static class MouthShapes
 
     // い = IHaDefault·Δha_05 + ISmileDefault·Δsmile_01 + IOpenDefault·Δopen_03. Rule 12: a value tuned live (`mpmouth ishape`)
     // is baked in HERE once the user approves it. Open = 0: い must widen with strength, never get taller (option L2, 12-02).
-    public const double IHaDefault = 1.0, ISmileDefault = 1.0, IOpenDefault = 0.0;
+    public const double IHaDefault = 0.7, ISmileDefault = 0.7, IOpenDefault = 0.0;   // L2 at 70 % (user, live-tuned 2026-12-02: "much better" than 100 %)
 
     /// <summary>The shape table. The OUTER array is never mutated — <see cref="SetI"/> swaps in a new one (one atomic
     /// reference write), so a holder of one <c>Parts</c> reference (MouthBakeInput.Parts, snapshotted on the main thread)
