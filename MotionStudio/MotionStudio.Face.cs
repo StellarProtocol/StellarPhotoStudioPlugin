@@ -82,8 +82,10 @@ internal sealed partial class MotionStudio
     //                 (LipAnimationTable row 0 "默认口型" = m_open_03/04/05/06/08), but an in-game contact sheet of the clips
     //                 (user-approved 11-18) showed m_open_04 renders an almost-closed line (い) and m_open_08 a tiny dot (お)
     //                 → い = m_ha_02, お = m_open_07.
-    //   笑い (smile) → m_smile_01 (mouth) ×1 and e_close_02 (eye smile) ×0.7 — 笑い is mostly an eye morph in MMD; the
-    //                 game's eye smile is fully shut at 1, so 0.7 keeps "smiling eyes" from reading as "eyes closed".
+    //   笑い (smile) → m_smile_01 (mouth) ×1 and e_close_02 (eye smile) ×1 — 笑い is mostly an eye morph in MMD, and at 1 it
+    //                 is fully shut happy eyes (^^), as is the game's e_close_02 at 1. Was ×0.7 (11-18) so smiling eyes
+    //                 wouldn't read as "closed", but a full 笑い then rendered half-shut (Bibideba f1430, user 12-04: "the
+    //                 eye should be closed") → ×1 since 2.1.1.
     //   まばたき → e_close_01 ×1. Everything below = the MMD standard set mapped 11-20 (user: "you choose, I'll report
     //                 problems"), all ×1, picked from the S4 clip inventory + FacialLibraryTable meanings:
     //   eyes  ウィンク/ウィンク右 → e_close_01_l/_r (one-sided: replaces the old "e_close_01 ×0.5 both eyes" squint),
@@ -103,7 +105,7 @@ internal sealed partial class MotionStudio
     private static readonly (int Ch, int Clip, float Scale)[] MpFaceMap =
     {
         (VmdFace.A, 0, 1f), (VmdFace.I, 1, 1f), (VmdFace.U, 2, 1f), (VmdFace.E, 3, 1f), (VmdFace.O, 4, 1f),
-        (VmdFace.Smile, 5, 1f), (VmdFace.Smile, 12, 0.7f),
+        (VmdFace.Smile, 5, 1f), (VmdFace.Smile, 12, 1f),
         (VmdFace.Tri, 6, 1f), (VmdFace.Wedge, 7, 1f), (VmdFace.Omega, 8, 1f), (VmdFace.Han, 1, 1f), (VmdFace.Ee, 9, 1f),
         (VmdFace.Niyari, 10, 1f), (VmdFace.CornerUp, 5, 1f), (VmdFace.CornerDown, 7, 1f),
         (VmdFace.Blink, 11, 1f), (VmdFace.Nagomi, 11, 1f),
