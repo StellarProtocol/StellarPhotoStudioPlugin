@@ -99,12 +99,12 @@ internal sealed partial class MotionStudio
 
     private void MpDriveStop()
     {
+        BsOnDriveStop();   // FIRST, even with the drive already off: blob shadows back on stop / dispose (held while paused)
         if (!_mpDriving) return;
         _mpDriving = false;
         MpDriveReport(final: true);   // before the flags below change: the line names the path it measured
         MpFaceReport(final: true);
         HsOnDriveStop();   // hair / cloth: the game's own rate + params back (pause / stop / dispose)
-        BsOnDriveStop();   // blob shadows back to the game's spot (pause / stop / dispose)
         _mpDriveLateOn = false;
         MpLateSync();   // the postfix stays installed; inert unless the camera uses it
         try { if (_mpDriveTick != null) _services.Framework.Update -= _mpDriveTick; } catch { }

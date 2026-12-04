@@ -17,7 +17,7 @@ namespace Stellar.PhotoStudio;
 // NO direct caller; nothing re-places the blob per frame — it rides its parent. (Never Harmony-patch that method anyway:
 // in-params → trampoline crash.)
 //
-// While Playing, once per rendered frame from the shared CameraManager.LateUpdate postfix (CopyDrive.cs MpDriveLate,
+// While Playing (paused: see BsPausedTick), once per rendered frame from the shared CameraManager.LateUpdate postfix (CopyDrive.cs MpDriveLate,
 // after HsFrame): blob WORLD position = (hip X, the blob's own current world Y, hip Z); rotation untouched. Y is read back
 // from the blob each frame, so it stays on the ground (no lift in jumps) and still follows a Place-mode height change
 // (that moves the parent). Frame order: the LateUpdate postfix runs after this frame's ECS animation update and before
@@ -36,8 +36,9 @@ namespace Stellar.PhotoStudio;
 // that is NaN or > BsMaxOff from the blob (a torn read) is skipped for that frame. The blob's identity is checked every
 // frame against the raw field (ShadowComp object +0x28, kept alive by our wrapper's GC handle) — a LOD change that swaps
 // the instance → the old one gets its original back, the new one is picked up by the 1 Hz refresh. Unity `== null` before
-// every write. Originals (local position) are captured ONCE per blob per Play and put back on pause / stop / dispose /
-// dancer removal (MpDriveStop → BsOnDriveStop, or the per-frame membership check).
+// every write. Originals (local position) are captured ONCE per blob per Play and put back on stop / dispose / dancer
+// removal (MpDriveStop → BsOnDriveStop, or the per-frame membership check) — NOT on pause: the frozen dancer stays where
+// the hips left it, so the blob stays under them (kept current by the 10 Hz tick while paused, BsPausedTick).
 internal sealed partial class MotionStudio
 {
     private const int BsShadowTrOff = 0x28, BsMaxBones = 32, BsMissRebind = 90;
@@ -82,8 +83,9 @@ internal sealed partial class MotionStudio
     {
         try
         {
-            if (_bsEpoch == _mpEpoch.Value) { _bsActive = true; _bsLost = true; return; }   // Resume: same Play, check the binding
+            if (_bsEpoch == _mpEpoch.Value) { _bsActive = true; return; }   // Resume: same Play, same binding (held while paused)
             _bsEpoch = _mpEpoch.Value;
+            BsRestoreAll();   // a new Play straight from a paused one (blobs still held): originals back before forgetting them
             _bsAll.Clear(); _bsState.Clear();
             _bsBound = _bsLost = _bsLogged = _bsFailLogged = false;
             _bsBindTries = _bsRebinds = _bsLaid = 0;
@@ -94,8 +96,13 @@ internal sealed partial class MotionStudio
         catch (Exception ex) { _bsActive = false; _services.Log.Warning($"[BlobShadow] start failed: {ApMsg(ex)}"); }
     }
 
+    // Called at the top of MpDriveStop, so also when the drive is already off (a paused group being stopped). PAUSED
+    // (Frozen): nothing restored — the dancer holds its pose where the hips left it, so the blob stays under them and the
+    // 10 Hz tick keeps it there (BsPausedTick: a re-pose / seek while paused moves the hips). Restored on Stop / dispose
+    // (state already Idle), drive off while Playing (everyone let go / copy drive off), dancer removal and blob swap.
     private void BsOnDriveStop()
     {
+        if (_mpState == MpState.Frozen && _bsActive) return;
         if (_bsActive || _bsState.Count > 0)
         {
             try
@@ -106,6 +113,13 @@ internal sealed partial class MotionStudio
             catch (Exception ex) { _services.Log.Warning($"[BlobShadow] restore failed: {ApMsg(ex)}"); }
         }
         _bsActive = false;
+    }
+
+    // 10 Hz tick (MotionStudio.cs MpTickFn) while paused: the per-frame hook is off with the drive and the pose only
+    // changes on a re-pose / seek, so 10 Hz is plenty. One state check otherwise.
+    private void BsPausedTick()
+    {
+        if (_mpState == MpState.Frozen && _bsActive) BsFrame();
     }
 
     // ── per rendered frame (CopyDrive.cs MpDriveLate) — 0 B, raw reads + one Transform write per dancer ─────────────
