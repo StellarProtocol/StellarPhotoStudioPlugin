@@ -33,7 +33,11 @@ namespace Stellar.PhotoStudio;
 // (headRunTimeData.m_RootParentBoneWorldPos @0x3C) are nearest the dancer (xz) — the output says which method was used.
 internal sealed partial class MotionStudio
 {
-    private const int MpCcDjcSz = 0xA8, MpCcCtbSz = 0x50, MpCcBhmSz = 0x18, MpCcBoneSz = 0x68, MpCcRadSz = 0x30;
+    // Component / element sizes, dump.cs release_4.7 (checked 12-04): DynamicbonejobComponent 1437879 grew 0xA8 → 0xC0
+    // (originalWeight @0xA8, weightOverrideArr ptr @0xB0, dirtyFlags @0xB8) and ColliderTransformBuffer 1437905 grew
+    // 0x50 → 0x64 (Unity.Entities.Hash128 colliderHash @0x50, uint sourceUid @0x60; 4-aligned) since release_3.7.
+    // BoneHashMapEntityComponent 0x18, BoneTransform 0x68 and RuntimeAnimationData 0x30 are unchanged.
+    private const int MpCcDjcSz = 0xC0, MpCcCtbSz = 0x64, MpCcBhmSz = 0x18, MpCcBoneSz = 0x68, MpCcRadSz = 0x30;
 
     private sealed class MpCcColl
     {

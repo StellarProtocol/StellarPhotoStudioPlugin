@@ -9,7 +9,7 @@
     <NoWarn>CS8632;CS8765</NoWarn>
     <RootNamespace>Stellar.PhotoStudio</RootNamespace>
     <AssemblyName>Stellar.PhotoStudio</AssemblyName>
-    <Version>2.1.0</Version>
+    <Version>2.1.1</Version>
     <Deterministic>true</Deterministic>
     <!-- Motion Studio reads ECS chunks / native blobs through raw pointers (MotionStudio/MotionStudio.EcsRaw.cs, MotionStudio/Engine/). -->
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>

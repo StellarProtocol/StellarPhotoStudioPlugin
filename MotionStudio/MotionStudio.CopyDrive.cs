@@ -87,6 +87,7 @@ internal sealed partial class MotionStudio
             if (!_mpLateHookTried) _services.Log.Warning("[MpDrive] CameraManager not loaded — dancers on the framework tick this time");
         }
         MsRateCheck();   // the PLAY panel's "may look choppy" line: only on the fallback (MotionStudio.RateWarn.cs)
+        HsOnDriveStart();   // hair / cloth smoothing while Playing (MotionStudio.HairSmooth.cs)
         _mpDriveTick ??= MpDriveFrame;
         _services.Framework.Update += _mpDriveTick;
         MsInfo($"[MpDrive] start dancers={MpOnStage()} layer={_mpPlayLayer} via={(_mpDriveLateOn ? "lateupdate-postfix" : "update(fallback)")} " +
@@ -101,6 +102,7 @@ internal sealed partial class MotionStudio
         _mpDriving = false;
         MpDriveReport(final: true);   // before the flags below change: the line names the path it measured
         MpFaceReport(final: true);
+        HsOnDriveStop();   // hair / cloth: the game's own rate + params back (pause / stop / dispose)
         _mpDriveLateOn = false;
         MpLateSync();   // the postfix stays installed; inert unless the camera uses it
         try { if (_mpDriveTick != null) _services.Framework.Update -= _mpDriveTick; } catch { }
@@ -133,6 +135,7 @@ internal sealed partial class MotionStudio
         _mpDrvLastNow = now;
         if (fdt > 0f && fdt < 0.25f) _mpDrvFrameDt += (fdt - _mpDrvFrameDt) * 0.1f;   // EMA; a hitch / first frame ignored
         MpDriveDancers(Math.Clamp(_mpDrvFrameDt * MpFrameFadeK, MpFrameFadeMin, MpFrameFadeMax));
+        HsFrame();   // hair / cloth smoothing (MotionStudio.HairSmooth.cs): one bool check when idle
     }
 
     // One drive pass. Hot path: one clock read, then per dancer field checks + one bound native call. A copy that isn't ready
