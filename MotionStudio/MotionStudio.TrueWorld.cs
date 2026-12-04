@@ -40,9 +40,15 @@ internal sealed partial class MotionStudio
     // Resolve one dancer's world path. model = its ZModel (GoComp source); null → no G (path from B/L only).
     private MpTw? MpTwFor(MpEcs x, uint uid, object? model, out string why)
     {
-        why = "";
         long rig = MpCcRigByUid(x, uid, out _);
         if (rig == 0) { why = "rig entity not found"; return null; }
+        return MpTwForRig(x, rig, model, out why);
+    }
+
+    // Same, for a rig entity the caller already resolved (the blob-shadow bind maps every dancer's uid in ONE chunk walk).
+    private MpTw? MpTwForRig(MpEcs x, long rig, object? model, out string why)
+    {
+        why = "";
         if (MpCcRigPose(x, rig) is not { } r) { why = x.LastErr; return null; }
         if (r.Anim == 0) { why = "animatedBonesBuffer unreadable"; return null; }
         var t = new MpTw { Rig = r };

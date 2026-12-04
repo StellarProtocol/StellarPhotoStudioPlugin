@@ -152,6 +152,7 @@ internal sealed partial class MotionStudio
             MpPollReady();       // copies still loading (MotionStudio.Stage.cs)
             MpWatchPlayback();   // you walked / frozen re-pose (MotionStudio.Play.cs)
             MpDriveSync();       // backstop: per-tick drive on/off (MotionStudio.CopyDrive.cs)
+            BsPausedTick();      // paused: blob shadows stay under the held hips (MotionStudio.BlobShadow.cs)
             MpMusicSync();       // music follows the shared clock (MotionStudio.Music.cs)
             MpCamSync();         // MMD camera follows the Camera chip + the group (MotionStudio.CameraPanel.cs)
             if (shown) { MpThemeCheck(); MsRateTick(); MsUiPerfTick(); }   // rate line: ≤ 1 Hz (.RateWarn.cs); [MsUiPerf] (.LiveUi.cs)
