@@ -65,6 +65,7 @@ public sealed partial class Plugin
         TickMmdPoses(dt);   // Plugin.MmdPose.cs — a pose-file pick waiting for its copy (panel up or not)
         if (!_panelWin.IsShown) return;
         _posingCtl.EnsureSubject();
+        PlaceSyncPoll();   // Plugin.PoseSync.cs — Sync position enabled / out-of-range note, ~4 Hz on the Pose section only
         _posePollIn -= dt;
         if (_posePollIn > 0f) return;
         _posePollIn = PosePollInterval;
@@ -88,6 +89,7 @@ public sealed partial class Plugin
         _posingCtl.OnPosingChanged();
         SummonCameraCatchUp();                   // Plugin.Summon.cs — a summon picked before its target stood: orbit it now
         MmdPrune();                              // Plugin.MmdPose.cs — a released person's pose file comes off
+        MmdFollowCopyOfYou();                    // Plugin.MmdPose.cs — a copy of you was just made: your pose file moves onto it
         PruneLitPeople();                       // Plugin.Lights.cs — a lit person whose model left stops counting
         _panelWin.MarkDirty();
     }
