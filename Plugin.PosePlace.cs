@@ -143,6 +143,7 @@ public sealed partial class Plugin
             v = MathF.Round(v * 100f) / 100f;
             var p = _posingCtl.Placement;
             _posingCtl.SetPlacement(axis == PzSide ? v : p.Side, axis == PzFwd ? v : p.Forward, axis == PzUp ? v : p.Height);
+            MmdFollowCopyOfYou();   // Plugin.MmdPose.cs — the first move on you made a copy of you: your pose file goes with it
         }
         PlaceShowNow();
     }

@@ -18,7 +18,8 @@ namespace Stellar.PhotoStudio;
 // here by a facing write if they weren't posed yet). NPC stand-ins are refused (a note): their bodies aren't player rigs and
 // the idle hand-back is only proven on player bodies. While Motion Studio dances with you, the list is off for you (a note) —
 // simpler and safer than stopping the dance from here; if Motion Studio starts dancing on you later, it takes over and your
-// pose file comes off (PoseEnded).
+// pose file comes off (PoseEnded). The first move on you makes a copy of you (fw 2.38) that the framework only replays its own
+// intent into: a file worn on the live you then moves onto the copy, once (MmdFollowCopyOfYou, PoseFileHomes).
 // The copy's ZModel: the framework's public IPosing.PosedModel (fw 2.38.0; no game read, no allocation). Polled only while
 // a pick waits (cold). While it answers null the pick waits and then fails with the toast, nothing else breaks.
 // Lifetime: like a game pose the choice belongs to the scene — not saved across sessions; Reset this person / Remove copy /
@@ -32,6 +33,7 @@ public sealed partial class Plugin
     private MmdPoseSettings _mmdSettings = null!;
     private readonly Dictionary<long, MmdPending> _mmdPending = new();
     private readonly HashSet<long> _mmdWorn = new();   // handed to the engine (PoseApply)
+    private readonly PoseFileHomes _mmdHomes = new();   // which of them sit on the live you (moved once onto a copy of you)
     private readonly List<long> _mmdScratch = new();
     private float _mmdTickIn;
 
@@ -107,6 +109,9 @@ public sealed partial class Plugin
             var p = _mmdPending[key];
             var s = _posingCtl.StateFor(key);
             if (s?.Mmd != p.F) { _mmdPending.Remove(key); continue; }   // picked something else meanwhile
+            // A copy of you stands in (fw 2.38: made by a move; the real you is hidden): the file goes on the copy, never on
+            // the hidden live you.
+            if (p.Self && p.T.IsCopy) p.Self = false;
             var state = p.T.State;
             if (state is PoseTargetState.Failed or PoseTargetState.Full or PoseTargetState.Released) { MmdDrop(key, s, failed: false); continue; }
             object? model = null;
@@ -122,6 +127,7 @@ public sealed partial class Plugin
             _motionStudio.PoseApply(key, model, p.Self ? "you" : "copy", f.Path, stamp, f.Kind == PoseFileKind.Vpd, f.Frames,
                 s.Moment, s.Playing);
             _mmdWorn.Add(key);
+            _mmdHomes.Worn(key, live: p.Self);
         }
         _mmdScratch.Clear();
     }
@@ -140,6 +146,7 @@ public sealed partial class Plugin
     {
         _mmdPending.Remove(key);
         if (_mmdWorn.Remove(key)) _motionStudio.PoseRelease(key, reset, verify);
+        _mmdHomes.Off(key);
         if (_posingCtl.StateFor(key) is { Mmd: not null } s) { s.Mmd = null; s.Playing = false; }
     }
 
@@ -159,26 +166,49 @@ public sealed partial class Plugin
         if (_mmdWorn.Count == 0 && _mmdPending.Count == 0) return;
         _mmdPending.Clear();
         _mmdWorn.Clear();
+        _mmdHomes.Clear();
         _motionStudio.PoseReleaseAll(resetCopies: false, "scene reset / left the world");
     }
 
     /// <summary>IPosing.Changed: a person whose target the framework released (they left, the scene ended) loses the file.
-    /// You keep your model, so you get the hand-back.</summary>
+    /// A file on the live you gets the hand-back (you keep your model); one on a copy (incl. the copy of you) doesn't.</summary>
     private void MmdPrune()
     {
         if (_mmdWorn.Count == 0 && _mmdPending.Count == 0) return;
         _mmdScratch.Clear();
         foreach (var k in _mmdWorn) if (!_posingCtl.HasTarget(k)) _mmdScratch.Add(k);
         foreach (var k in _mmdPending.Keys) if (!_posingCtl.HasTarget(k) && !_mmdScratch.Contains(k)) _mmdScratch.Add(k);
-        long self = SelfKey;
-        foreach (var k in _mmdScratch) MmdTakeOff(k, reset: k == self);
+        foreach (var k in _mmdScratch) MmdTakeOff(k, reset: _mmdHomes.OnLive(k));
         _mmdScratch.Clear();
+    }
+
+    /// <summary>The copy of you (fw 2.38: the first move on you clones you, hides the real you and replays only the
+    /// framework's own intent — action, face, look, facing, place — into the copy): a pose file worn on the live you moves
+    /// onto it, once. Off the real you WITH the hand-back to idle (hidden, but no clip of ours may stay on its layer 0; the
+    /// release verify reads it back), then the same file at its live Moment / play state queued for the copy through the
+    /// pick path (waits for PosedModel, times out with the toast). The reverse is the usual paths: Remove copy / Reset this
+    /// person / leaving take it off the copy. From IPosing.Changed (raised right after the copy is made) and after a PLACE
+    /// write — one count check when nothing is worn.</summary>
+    private void MmdFollowCopyOfYou()
+    {
+        if (_mmdWorn.Count == 0) return;
+        long key = SelfKey;
+        if (_posingCtl.TargetOf(new EntityId(key)) is not { } t || !_mmdHomes.TakeMoveToCopy(key, t.IsCopy)) return;
+        if (_posingCtl.StateFor(key) is not { Mmd: { } f } s) { MmdTakeOff(key, reset: true); return; }
+        if (_motionStudio.PoseStateOf(key) != MotionStudio.PoseState.None) s.Moment = _motionStudio.PoseMoment(key);
+        _mmdWorn.Remove(key);
+        _motionStudio.PoseRelease(key, reset: true);
+        _services.Log.Info($"[PhotoStudio] pose file {f.Name} moves onto the copy of you");
+        _mmdPending[key] = new MmdPending { T = t, F = f, Self = false, Since = _services.Framework.TimeNow };
+        MmdPump();
+        _panelWin.MarkDirty();
     }
 
     // The engine let a pose go by itself (failed conversion, Motion Studio took you, you walked away).
     private void OnMmdPoseEnded(long key, bool failed)
     {
         _mmdWorn.Remove(key);
+        _mmdHomes.Off(key);
         MmdDrop(key, _posingCtl.StateFor(key), failed);
     }
 

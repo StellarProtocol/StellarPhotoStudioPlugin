@@ -154,6 +154,7 @@ public sealed partial class Plugin
         {
             var r = _posingCtl.SetPlacement((float)p.Side, (float)p.Fwd, (float)p.Up);
             if (r is PoseResult.Full or PoseResult.Unavailable) _pzBlocked = true;
+            MmdFollowCopyOfYou();   // Plugin.MmdPose.cs — one count check per drag frame unless a pose file is worn
         }
         float turn = (float)p.Turn;
         if (turn != _posingCtl.State.Yaw) _posingCtl.SetYaw(turn);

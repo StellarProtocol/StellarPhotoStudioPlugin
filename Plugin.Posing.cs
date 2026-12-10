@@ -88,6 +88,7 @@ public sealed partial class Plugin
         _posingCtl.OnPosingChanged();
         SummonCameraCatchUp();                   // Plugin.Summon.cs — a summon picked before its target stood: orbit it now
         MmdPrune();                              // Plugin.MmdPose.cs — a released person's pose file comes off
+        MmdFollowCopyOfYou();                    // Plugin.MmdPose.cs — a copy of you was just made: your pose file moves onto it
         PruneLitPeople();                       // Plugin.Lights.cs — a lit person whose model left stops counting
         _panelWin.MarkDirty();
     }
