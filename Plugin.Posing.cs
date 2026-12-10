@@ -65,6 +65,7 @@ public sealed partial class Plugin
         TickMmdPoses(dt);   // Plugin.MmdPose.cs — a pose-file pick waiting for its copy (panel up or not)
         if (!_panelWin.IsShown) return;
         _posingCtl.EnsureSubject();
+        PlaceSyncPoll();   // Plugin.PoseSync.cs — Sync position enabled / out-of-range note, ~4 Hz on the Pose section only
         _posePollIn -= dt;
         if (_posePollIn > 0f) return;
         _posePollIn = PosePollInterval;

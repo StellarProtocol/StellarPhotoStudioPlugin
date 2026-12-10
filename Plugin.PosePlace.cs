@@ -11,7 +11,8 @@ namespace Stellar.PhotoStudio;
 //   caption  PLACE · muted hint "from where they stood" (You before a copy exists: "moving makes a copy of you")
 //   rows     [X side] [Z forward] [Y height] ±50 m (axis letters in the gizmo colours X red / Z blue / Y green, like Motion
 //            Studio's Place popover) and [Turn] (the old Rotate slider, ±180°), each a signed bold readout "+0.80 m" / "+40°"
-//   row      Move in world chip (the in-world gizmo, Plugin.PosePlaceGizmo.cs) · flexible · Reset place · ?
+//   row      Move in world chip (the in-world gizmo, Plugin.PosePlaceGizmo.cs) · flexible · [Sync position] · Reset place · ?
+//            (Sync position: another player's ready copy only — Plugin.PoseSync.cs, prototype ps-sync-position.html)
 // Below, a caption-less panel holds Reset this person | Remove copy (Plugin.Section.Pose.cs).
 // Values: the framework's own placement (IPoseTarget.Placement, through PosingController) and the panel's Yaw — no second
 // copy to drift. While the gizmo drags they are re-read on a 5 Hz step (and the window marked dirty on that step only);
@@ -48,9 +49,11 @@ public sealed partial class Plugin
         {
             Chip(() => _pzWorld, SetMoveInWorld, WorldChip, () => _posingCtl.Available),
             new CellElement(new SpacerElement(0f, 1f), Weight: 1f),
+            PlaceSyncPill(),   // Plugin.PoseSync.cs — another player's ready copy only; absent (no gap) otherwise
             Pill(PillKind.Neutral, "pz.place.reset", ResetPlace, PlaceResetLabelW, enabled: CanResetPlace),
             HelpButton(new HelpKeys("pz.place", "pz.help.place", SecPose)),
         }, Gap: RowGap),
+        PlaceSyncNote(),   // "<Name> is out of range. Can't sync." — only while it applies
     });
 
     // You posed live: the first move makes a copy of you (fw), so the hint says so; everyone else is measured from the spot

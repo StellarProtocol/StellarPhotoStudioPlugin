@@ -205,6 +205,42 @@ public sealed class PlaceMathTests
         Assert.Equal(5, (p - b).Len, 9);
     }
 
+    [Theory]
+    [InlineData(0, 1.2, -3.4, 0.15, 75)]
+    [InlineData(90, -7, 12.5, -2, -170)]
+    [InlineData(-135, 49.9, -49.9, 0, 179)]
+    [InlineData(178, 0, 0, 0, -45)]
+    public void PlacementFor_round_trips_World(double anchorYaw, double side, double fwd, double up, double turn)
+    {
+        var a = new V3(-31, 104.5, 220);
+        var world = PlaceMath.World(a, anchorYaw, side, fwd, up);
+        var yaw = PlaceMath.WorldYaw(anchorYaw, turn);
+        Assert.True(PlaceMath.PlacementFor(a, anchorYaw, world, yaw, 50, out var s, out var f, out var u, out var t));
+        Assert.Equal(side, s, 9);
+        Assert.Equal(fwd, f, 9);
+        Assert.Equal(up, u, 9);
+        Assert.Equal(turn, t, 9);
+        Near(world, PlaceMath.World(a, anchorYaw, s, f, u));
+    }
+
+    [Fact]
+    public void PlacementFor_turn_wraps_and_out_of_range_fails()
+    {
+        var a = new V3(0, 0, 0);
+        // the real player faces 350° (entity yaws read [0, 360)), the anchor 10° → turn −20, not 340
+        Assert.True(PlaceMath.PlacementFor(a, 10, a, 350, 50, out _, out _, out _, out var t));
+        Assert.Equal(-20, t, 9);
+        // anchor facing +X: a point 2 m along +X is 2 m forward, 0 side
+        Assert.True(PlaceMath.PlacementFor(a, 90, new V3(2, 0, 0), 90, 50, out var s, out var f, out _, out _));
+        Assert.Equal(0, s, 9);
+        Assert.Equal(2, f, 9);
+        // 60 m away on one axis, or 51 m up → beyond the ±50 m clamp
+        Assert.False(PlaceMath.PlacementFor(a, 0, new V3(60, 0, 0), 0, 50, out _, out _, out _, out _));
+        Assert.False(PlaceMath.PlacementFor(a, 0, new V3(0, 51, 0), 0, 50, out _, out _, out _, out _));
+        // exactly on the limit still syncs
+        Assert.True(PlaceMath.PlacementFor(a, 0, new V3(0, 0, 50), 0, 50, out _, out _, out _, out _));
+    }
+
     [Fact]
     public void Per_target_clamp()
     {

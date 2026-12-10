@@ -104,24 +104,29 @@ public sealed partial class Plugin
         if (id.IsNone) return false;
         var pl = _posingCtl.Placement;
         double turn = _posingCtl.State.Yaw;
-        V3 anchor;
-        double baseYaw;
-        if (_services.Posing.TryGetVisiblePosition(id, out var vp))
-        {
-            baseYaw = PlaceBaseYaw(id);
-            anchor = new V3(vp.X, vp.Y, vp.Z) - PlaceMath.World(default, baseYaw, pl.Side, pl.Forward, pl.Height);
-        }
-        else if (_services.EntityTransforms.TryGetTransform(id, out var ep, out var eyaw))
+        if (!PlacePosedAnchor(id, pl, out var anchor, out var baseYaw))
         {
             // No copy yet: the real person stands on the anchor (a loading copy appears there), turned by the panel's Yaw.
+            if (!_services.EntityTransforms.TryGetTransform(id, out var ep, out var eyaw)) return false;   // a summon not ready yet / out of range
             anchor = new V3(ep.X, ep.Y, ep.Z);
             baseYaw = PlaceMath.WrapDeg(eyaw - turn);
         }
-        else return false;   // a summon not ready yet / out of range
         _pzPl.HasAnchor = true;
         _pzPl.Anchor = anchor;
         _pzPl.AnchorYaw = baseYaw;
         _pzPl.Side = pl.Side; _pzPl.Fwd = pl.Forward; _pzPl.Up = pl.Height; _pzPl.Turn = turn;
+        return true;
+    }
+
+    // A posed model (copy / stand-in / summon / copy of you): anchor = where it stands now − its placement along the anchor
+    // axes. Alloc-free (visible position) + the cached base yaw. Shared with Sync position (Plugin.PoseSync.cs).
+    private bool PlacePosedAnchor(EntityId id, PosePlacement pl, out V3 anchor, out double baseYaw)
+    {
+        anchor = default;
+        baseYaw = 0;
+        if (!_services.Posing.TryGetVisiblePosition(id, out var vp)) return false;
+        baseYaw = PlaceBaseYaw(id);
+        anchor = new V3(vp.X, vp.Y, vp.Z) - PlaceMath.World(default, baseYaw, pl.Side, pl.Forward, pl.Height);
         return true;
     }
 

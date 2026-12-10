@@ -64,6 +64,21 @@ internal static class PlaceMath
         side *= sideSign;
     }
 
+    /// <summary>The inverse of <see cref="World(V3,double,double,double,double)"/> + <see cref="WorldYaw"/>: the placement
+    /// that puts a copy anchored at <paramref name="anchor"/> / <paramref name="anchorYaw"/> on <paramref name="world"/>,
+    /// facing <paramref name="worldYaw"/> (Photo Studio's Sync position: the copy onto where the real player stands now).
+    /// Side / forward along the anchor's right / forward, height = world Y difference, turn wrapped to (−180, 180].
+    /// False when any axis would be beyond <paramref name="max"/> metres (the outputs are still the unclamped values).</summary>
+    public static bool PlacementFor(V3 anchor, double anchorYaw, V3 world, double worldYaw, double max,
+        out double side, out double fwd, out double up, out double turn)
+    {
+        var d = world - anchor;
+        ToOffsets(d, anchorYaw, out side, out fwd);
+        up = d.Y;
+        turn = TurnFor(anchorYaw, worldYaw);
+        return Math.Abs(side) <= max && Math.Abs(fwd) <= max && Math.Abs(up) <= max;
+    }
+
     public static double ClampSide(double v) => Math.Clamp(v, -SideMax, SideMax);
     public static double ClampFwd(double v) => Math.Clamp(v, -FwdMax, FwdMax);
     public static double ClampUp(double v) => Math.Clamp(v, -UpMax, UpMax);
