@@ -839,6 +839,7 @@
   "pz.sum.already": "{0} sudah ada di sini — dipilih",
   "pz.sum.full": "Batas panggilan tercapai (20)",
   "pz.sum.unavailable": "Belum bisa memanggil · coba lagi sebentar lagi",
+  "pz.sum.numbered": "{0} #{1}",
   "pz.removeCopy": "Hapus salinan",
   "pz.note.summon": "Pemain yang dipanggil — hanya kamu yang melihatnya. Hapus salinan akan memulangkannya."
 }

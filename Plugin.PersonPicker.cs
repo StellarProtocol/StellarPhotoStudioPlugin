@@ -64,7 +64,8 @@ public sealed partial class Plugin
             marked,
             static () => Environment.TickCount64,
             _pickerText,
-            () => _services.Summons.Summoned));   // fw 2.38 — the people summoned here (Plugin.Summon.cs)
+            () => _services.Summons.Summoned,     // fw 2.38 — the people summoned here (Plugin.Summon.cs)
+            SummonName));                         // "Qeno #2" while a player is summoned twice (cached per summon)
     }
 
     // The same controller path as ‹ › and click-select (the free camera then orbits them too).
