@@ -66,10 +66,13 @@ internal interface IPersonPickerText
 /// <param name="NowMs">A monotonic clock in milliseconds.</param>
 /// <param name="Summoned">ISummons.Summoned (fw 2.38: the same list instance until it changes, no allocation) — READY
 /// summons are listed after the nearby people as <see cref="PersonKind.Summoned"/>; null = none.</param>
+/// <param name="SummonName">The name a summoned row shows ("Qeno", or "Qeno #2" while the same player is summoned more
+/// than once — Plugin.Summon.cs SummonName); must hand back the same string until it changes (read once a second).
+/// Null = the plain <see cref="ISummonedInfo.Name"/>.</param>
 internal sealed record PersonPickerPorts(Func<float, IReadOnlyList<PersonInfo>> NearbyPeople, Func<EntityId> LocalId,
     Func<EntityId> Subject, Func<PersonInfo?> SubjectInfo, Func<string> SubjectName, Func<bool> Loading,
     Action<PickerRow> Select, Func<EntityId, bool> Marked, Func<long> NowMs, IPersonPickerText Text,
-    Func<IReadOnlyList<ISummonedInfo>>? Summoned = null);
+    Func<IReadOnlyList<ISummonedInfo>>? Summoned = null, Func<ISummonedInfo, string>? SummonName = null);
 
 /// <summary>
 /// The Person bar's ‹ [search list] › (approved prototypes "person picker" option A and "fw-combobox" mode 1): You
@@ -212,7 +215,7 @@ internal sealed class PersonPicker
             for (var i = 0; i < summoned.Count; i++)
                 if (summoned[i] is { State: SummonState.Ready } s)
                 {
-                    var row = Row(s.Id, s.Name, PersonKind.Summoned, false, -1, null);
+                    var row = Row(s.Id, _p.SummonName?.Invoke(s) ?? s.Name, PersonKind.Summoned, false, -1, null);
                     row.SetSummon(s);
                     rows.Add(row);
                 }

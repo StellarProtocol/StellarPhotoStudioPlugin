@@ -839,6 +839,7 @@
   "pz.sum.already": "{0}은(는) 이미 여기 있습니다 — 선택함",
   "pz.sum.full": "소환 한도(20명)에 도달했습니다",
   "pz.sum.unavailable": "지금은 소환할 수 없습니다 · 잠시 후 다시 시도하세요",
+  "pz.sum.numbered": "{0} #{1}",
   "pz.removeCopy": "사본 제거",
   "pz.note.summon": "소환한 플레이어입니다 — 나에게만 보입니다. 사본 제거를 누르면 돌려보냅니다."
 }

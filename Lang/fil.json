@@ -839,6 +839,7 @@
   "pz.sum.already": "Nandito na si {0} — napili",
   "pz.sum.full": "Naabot na ang limitasyon ng pagtawag (20)",
   "pz.sum.unavailable": "Hindi makatawag ngayon · subukan ulit mamaya",
+  "pz.sum.numbered": "{0} #{1}",
   "pz.removeCopy": "Alisin ang kopya",
   "pz.note.summon": "Tinawag na player — ikaw lang ang nakakakita. Pinapaalis siya ng Alisin ang kopya."
 }

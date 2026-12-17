@@ -36,10 +36,10 @@ public sealed class PersonPickerTests
         public readonly HashSet<long> Marked = new();
         public readonly PersonPicker Picker;
 
-        public Rig() => Picker = new PersonPicker(new PersonPickerPorts(
+        public Rig(System.Func<ISummonedInfo, string>? summonName = null) => Picker = new PersonPicker(new PersonPickerPorts(
             _ => { Reads++; return new List<PersonInfo>(People); }, () => new EntityId(1), () => Subject, () => Known,
             () => "Far?", () => false, r => Subject = r.Id, id => Marked.Contains(id.Value), () => Now, new Text(),
-            () => Summons));
+            () => Summons, summonName));
 
         public readonly List<ISummonedInfo> Summons = new();
 
@@ -200,5 +200,18 @@ public sealed class PersonPickerTests
         var tagged = new List<string>();
         foreach (var row in r.Picker.Rows()) tagged.Add(row.Tag ?? "-");
         Assert.Equal(new[] { "-", "-", "-", "Qeno" }, tagged);
+    }
+
+    // The same player summoned twice (2026-12-15): rows and the closed pill use the plugin's display name ("Qeno #2").
+    [Fact]
+    public void Summoned_rows_show_the_display_name_from_the_port()
+    {
+        var a = new Summon(SummonIds.FromSerial(1), 77, "Qeno", SummonState.Ready);
+        var b = new Summon(SummonIds.FromSerial(2), 77, "Qeno", SummonState.Ready);
+        var r = new Rig(s => s.Name + " #" + (s.Id == a.Id ? 1 : 2)) { Subject = b.Id };
+        r.Summons.Add(a);
+        r.Summons.Add(b);
+        Assert.Equal(new[] { "You", "Celia 3m", "Mira 6m", "Qeno #1 -1m", "Qeno #2 -1m" }, r.Open());
+        Assert.Equal("Qeno #2", r.Caption());
     }
 }

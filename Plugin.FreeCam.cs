@@ -114,6 +114,8 @@ public sealed partial class Plugin
         var id = _freeCam.Active ? _freeCam.Subject : _posingCtl.Subject;
         if (id == _services.CombatSnapshot.LocalEntityId) return _services.PlayerState.Name ?? T("fc.you");
         if (_posingCtl.Person is { Name.Length: > 0 } p && p.Id == id) return p.Name;
+        // A summon has no game entity (CombatLookup knows no name) — its own name, numbered like the person list.
+        if (SummonIds.IsSummon(id) && _services.Summons.Find(id) is { Name.Length: > 0 } s) return SummonName(s);
         return _services.CombatLookup.GetEntityName(id) ?? "—";
     }
 

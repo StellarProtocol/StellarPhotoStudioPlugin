@@ -839,6 +839,7 @@
   "pz.sum.already": "{0} is here already — selected",
   "pz.sum.full": "Summon limit reached (20)",
   "pz.sum.unavailable": "Can't summon right now · try again in a moment",
+  "pz.sum.numbered": "{0} #{1}",
   "pz.removeCopy": "Remove copy",
   "pz.note.summon": "Summoned player — only you see them. Remove copy sends them away."
 }

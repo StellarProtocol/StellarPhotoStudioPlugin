@@ -2,16 +2,23 @@ using System;
 using System.Collections.Generic;
 using Stellar.Abstractions.Domain;
 using Stellar.Abstractions.Services;
+using Stellar.PhotoStudio.Posing;
 
 namespace Stellar.PhotoStudio;
 
 // Pose › PERSON "+ Summon" (approved prototype _scratch\prototypes\ps-summon-player.html, 2026-12-02): bring a player who
 // is not nearby into the scene as a person you can pose, on the framework's summon service (fw 2.38.0 ISummons —
 // Knowledge Base\Framework-Summon-Service.md). This partial is the logic; the window is Plugin.SummonWindow.cs.
-//   • Summon(charId, { Unique, HideReal, SceneBound, At = beside you, Yaw = your facing }). Unique is per plugin, so a
-//     second Summon of the same player hands back the live one — it is selected instead ("… is here already").
+//   • Summon(charId, { HideReal, SceneBound, At = beside you, Yaw = your facing }) — NO Unique (user request 2026-12-15):
+//     summoning a player again makes another summon of them, up to SummonOptions.MaxSummons (then the Full note).
+//     HideReal is ref-counted per player in the framework (the real player shows again when the LAST summon of them
+//     that asked for it ends), so two summons of one player need nothing here.
+//   • Several summons of one player are told apart as "Qeno #1", "Qeno #2" everywhere their name shows (person list and
+//     closed pill, free-camera HUD / header via SubjectName, the window's Summoning / Summoned notes). Numbers are stable
+//     (Posing/SummonNumbers.cs: lowest free per player on first sight, kept while it lives, freed on release) and
+//     count Motion Studio's dancers too; a lone summon shows the plain name. Synced on ISummons.Changed only.
 //   • One-Qeno rule: a player already posed here as a photo copy (the real nearby entity, uuid = charId << 16 | 640) is
-//     selected instead of summoned — never a copy AND a summon of the same person.
+//     selected instead of summoned ("… is here already") — never a copy AND a summon of the same person.
 //   • Once Ready the summon is listed by the person picker (Posing/PersonPicker.cs, after the nearby people) and
 //     selected. Every Pose control then works through IPosing.Select(summon.Id) — the controller opens the target at
 //     selection (PosingController.Select) so the free camera / freeze centre can find it (a summon has no game entity).
@@ -22,8 +29,8 @@ namespace Stellar.PhotoStudio;
 //     them away here (Plugin.Scene.cs). ISummons.Changed re-lists the pickers.
 //   • Motion Studio's Clone player dancers are summons of this same plugin, so they are listed and posable here too (user
 //     decision 2026-12-02). Remove copy on one sends it away (its dancer leaves the stage, MotionStudio.Summon.cs); Reset
-//     scene leaves them alone (ReleaseSummons skips MotionStudio.OwnsSummon). Unique is per plugin: summoning a player
-//     Motion Studio already has selects that dancer ("… is here already") — the driver wins while it plays.
+//     scene leaves them alone (ReleaseSummons skips MotionStudio.OwnsSummon). Summoning a player Motion Studio already
+//     has makes a new Pose summon beside the dancer (numbered with it), the dancer stays on the stage.
 // ⚠️ Prototype deviation (reported, not substituted): the header shows "N summoned" only — a summon takes no photo-member
 // slot (fw HasRoomFor → true) and no slot count is exposed.
 //
@@ -206,10 +213,8 @@ public sealed partial class Plugin
         // One-Qeno rule: they are already posed here as a photo copy → select that person, no summon.
         var real = new EntityId((m.CharId << 16) | PlayerUuidType);
         if (_posingCtl.IsPosed(real)) { SumSelect(real, m.Name, SumNote.Already); return; }
+        // A summon of them already here is NOT reused (no Unique): this makes another one ("Qeno #2").
         var list = _services.Summons.Summoned;
-        for (int i = 0; i < list.Count; i++)
-            if (list[i].CharId == m.CharId && list[i].State == SummonState.Ready) { SumSelect(list[i].Id, m.Name, SumNote.Already); return; }
-
         var h = _services.Summons.Summon(m.CharId, SumOptions(list.Count));
         if (h == null)
         {
@@ -220,14 +225,18 @@ public sealed partial class Plugin
         _sumPendingFor = m;
         _sumFailFor = null;
         h.StateChanged += _onSumState;
-        OnSumState();   // Unique may hand back one that is already loading / ready
-        if (_sumPending != null) SumSetNote(SumNote.Loading, m.Name);
+        OnSumState();   // a build that failed at once answers now
+        if (_sumPending != null)
+        {
+            SyncSummonNumbers();   // Changed may come later: number the new one now, so the note already reads "Qeno #2"
+            SumSetNote(SumNote.Loading, SummonName(h.Id, m.Name));
+        }
     }
 
     // Beside you, facing your way: 1.2 m right, 1.2 m left, 2.4 m right… by how many are out (prototype: "placed beside you").
     private SummonOptions SumOptions(int already)
     {
-        var o = new SummonOptions { Unique = true, HideReal = true, SceneBound = true };
+        var o = new SummonOptions { HideReal = true, SceneBound = true };   // no Unique: the same player may come twice
         if (!_services.EntityTransforms.TryGetTransform(_services.CombatSnapshot.LocalEntityId, out var at, out var yaw)) return o;
         float side = already % 2 == 0 ? 1f : -1f, d = SumBesideM * (already / 2 + 1) * side;
         float rad = yaw * (MathF.PI / 180f);   // facing (sin, cos) in XZ; right = (cos, −sin)
@@ -245,7 +254,8 @@ public sealed partial class Plugin
                 DetachSumPending();
                 _sumDoneFor = m;
                 _sumDoneAt = _sumClock;
-                SumSelect(h.Id, h.Name.Length > 0 ? h.Name : m?.Name ?? "", SumNote.Done);
+                SyncSummonNumbers();
+                SumSelect(h.Id, SummonName(h.Id, h.Name.Length > 0 ? h.Name : m?.Name ?? ""), SumNote.Done);
                 break;
             case SummonState.Failed:
             case SummonState.Released:
@@ -291,10 +301,41 @@ public sealed partial class Plugin
     // A summon landed, failed or left (here, Reset scene, scene end): re-list both pickers now, not at the next 1 s read.
     private void OnSummonsChanged()
     {
+        SyncSummonNumbers();
         _posePicker?.Invalidate();
         _lightsPicker?.Invalidate();
         _panelWin?.MarkDirty();
         _sumTextKey = null;
         if (_sumWin is { IsShown: true }) { SumUiTick(); _sumWin.MarkDirty(); }
+    }
+
+    // ── "Qeno #2": numbers for a player summoned more than once ─────────────────────────────────────────────────────
+    private readonly SummonNumbers _sumNumbers = new();
+    // Display name per summon id, built once and handed out as the same instance (the picker compares it every 1 s
+    // refresh, the free-camera HUD reads it per frame). Cleared when a number may have changed or the language did.
+    private readonly Dictionary<long, (string Raw, string Shown)> _sumNames = new();
+    private string? _sumNamesFmt;
+
+    // Every live summon of this plugin (Pose's AND Motion Studio's — one Summoned list, one picker). ISummons.Changed only.
+    private void SyncSummonNumbers()
+    {
+        var list = _services.Summons.Summoned;
+        _sumNumbers.Begin();
+        for (int i = 0; i < list.Count; i++) _sumNumbers.See(list[i].Id.Value, list[i].CharId);
+        if (_sumNumbers.End()) _sumNames.Clear();
+    }
+
+    /// <summary>The name a summon is shown by: plain, or "Qeno #2" (pz.sum.numbered) while 2+ summons of the player live.</summary>
+    private string SummonName(ISummonedInfo s) => SummonName(s.Id, s.Name);
+
+    private string SummonName(EntityId id, string name)
+    {
+        var fmt = T("pz.sum.numbered");   // a language switch swaps the catalog instance
+        if (!ReferenceEquals(fmt, _sumNamesFmt)) { _sumNamesFmt = fmt; _sumNames.Clear(); }
+        if (_sumNames.TryGetValue(id.Value, out var c) && c.Raw == name) return c.Shown;
+        int n = _sumNumbers.NumberOf(id.Value);
+        var shown = n == 0 || name.Length == 0 ? name : _loc.TFormat("pz.sum.numbered", name, n);
+        _sumNames[id.Value] = (name, shown);
+        return shown;
     }
 }
