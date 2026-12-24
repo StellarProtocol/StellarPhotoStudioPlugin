@@ -91,22 +91,14 @@ internal sealed partial class PosingController
     /// <summary>↺ can replay the shown action: a user pick, or a detected action that is one of the unlocked emotes (fix
     /// round 1 (7) — a detected action outside the list would only be refused by the game).</summary>
     public bool CanRestart => State.Action is not null && (!State.Detected || State.ActionUnlocked);
+    /// <summary>The unlocked expressions, in the game's order.</summary>
     public IReadOnlyList<ExpressionInfo> Expressions => _posing.Expressions;
+    /// <summary>Every expression, unlocked or not, NPC faces included (fw 2.42).</summary>
+    public IReadOnlyList<ExpressionInfo> AllExpressions => _posing.AllExpressions;
     /// <summary>Whether the orbit subject is the local player — true even when no <see cref="PersonInfo"/> was ever
     /// resolved for them (a person beyond even <see cref="SubjectSearchRadius"/>), so the UI never falls back to
     /// "you" just because <see cref="Person"/> is null.</summary>
     public bool SubjectIsSelf => !Subject.IsNone && Subject == _host.LocalEntityId();
-
-    public string ExpressionName
-    {
-        get
-        {
-            var i = State.ExpressionIndex;
-            if (i < 0) return "";
-            var list = Expressions;
-            return i < list.Count ? list[i].Name : "";
-        }
-    }
 
     /// <summary>Follows the orbit subject (called when the free camera's state changes — event-driven). A person not seen
     /// yet costs one people read at <see cref="PeopleRadius"/>; one picked beyond that (the camera can reach ~60 m) costs
@@ -270,30 +262,28 @@ internal sealed partial class PosingController
         t.Moment = s.Moment;
     }
 
-    public void CycleExpression(int direction)
+    /// <summary>‹ › on the Expression row: the previous / next of <paramref name="rows"/> (the list as it is filtered and
+    /// searched now, a null row = none; <see cref="ExpressionFilter.Step"/>).</summary>
+    public void CycleExpression(IReadOnlyList<ExpressionInfo?> rows, int direction)
     {
-        var n = Expressions.Count + 1;   // "none" (−1) sits before the first expression
-        SelectExpression(((State.ExpressionIndex + 1 + Math.Sign(direction)) % n + n) % n - 1);
+        if (ExpressionFilter.Step(rows, State.Expression, direction, out var next)) SelectExpression(next);
     }
 
-    /// <summary>The expression list's pick: <paramref name="index"/> into <see cref="Expressions"/>, −1 = none (clamped
-    /// to −1…Count−1), applied like ‹ › (id 0 clears it).</summary>
-    public void SelectExpression(int index)
+    /// <summary>Shows <paramref name="expression"/> (any of <see cref="AllExpressions"/>) on the selected person; null clears
+    /// the face.</summary>
+    public void SelectExpression(ExpressionInfo? expression)
     {
-        var list = Expressions;
-        if (list.Count == 0 || Target() is not { } t) return;
+        if (Target() is not { } t) return;
         var s = State;
-        s.ExpressionIndex = Math.Clamp(index, -1, list.Count - 1);
-        t.SetExpression(s.ExpressionIndex < 0 ? 0 : list[s.ExpressionIndex].Id, s.Hold);
+        s.Expression = expression;
+        t.SetExpression(expression?.Id ?? 0, s.Hold);
     }
 
     public void ToggleHold()
     {
         var s = State;
         s.Hold = !s.Hold;
-        var list = Expressions;
-        if (s.ExpressionIndex >= 0 && s.ExpressionIndex < list.Count && Target() is { } t)
-            t.SetExpression(list[s.ExpressionIndex].Id, s.Hold);
+        if (s.Expression is { } e && Target() is { } t) t.SetExpression(e.Id, s.Hold);
     }
 
     public void SetLook(LookPart part, LookMode mode)

@@ -14,7 +14,7 @@ public sealed class PosingLangTests
     private static readonly string[] Keys =
     {
         "pz.group.person", "pz.kind.you", "pz.you", "pz.kind.player", "pz.kind.npc", "pz.loading", "pz.search", "pz.searchExpr", "pz.noMatch", "pz.hint.select", "pz.note.copy",
-        "pz.failed", "pz.off", "pz.pose.pick", "pz.moment", "pz.sub.expression", "pz.expression.none", "pz.hold", "pz.sub.head",
+        "pz.failed", "pz.off", "pz.pose.pick", "pz.moment", "pz.sub.expression", "pz.expression.none", "pz.expression.empty", "pz.hold", "pz.sub.head",
         "pz.sub.eyes", "pz.look.default", "pz.look.lens", "pz.look.free", "pz.lock", "pz.aim.step", "pz.aim.fine", "pz.aim.normal", "pz.aim.coarse", "pz.aim.readout", "pz.place", "pz.place.hint", "pz.place.hintYou", "pz.place.world", "pz.place.reset", "pz.reset", "pz.hint.cloth",
         "pz.unit.percent", "pz.unit.degrees", "pz.pose.current", "pz.help.person", "pz.help.moment", "pz.help.expression", "pz.help.head",
         "pz.help.eyes", "pz.help.place", "pz.full", "fc.help.pose",
@@ -62,6 +62,20 @@ public sealed class PosingLangTests
     {
         var v = Load(code).GetProperty("fc.help.pose").GetString()!;
         Assert.Contains("❚❚", v);   // ❚❚ — the pause button it explains
+    }
+
+    // 2.2.0 (every facial expression): the help names the NPC list and drops no arrow / minus glyph the game font lacks.
+    [Theory]
+    [InlineData("en")] [InlineData("ja")] [InlineData("th")] [InlineData("id")] [InlineData("fil")] [InlineData("ko")]
+    public void The_expression_help_explains_the_npc_list(string code)
+    {
+        var cat = Load(code);
+        var v = cat.GetProperty("pz.help.expression").GetString()!;
+        Assert.Contains(cat.GetProperty("ps.pose.filter.npc").GetString()!, v);
+        Assert.Contains(cat.GetProperty("ps.pose.filter.all").GetString()!, v);
+        Assert.False(string.IsNullOrWhiteSpace(cat.GetProperty("pz.expression.empty").GetString()));
+        Assert.DoesNotContain("→", v);
+        Assert.DoesNotContain("−", v);
     }
 
     private static JsonElement Load(string code) =>

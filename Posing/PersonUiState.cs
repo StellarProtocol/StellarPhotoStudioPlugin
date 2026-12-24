@@ -22,7 +22,8 @@ internal sealed class PersonUiState
     /// <summary><see cref="Action"/> is one of the player's unlocked emotes (a user pick always is; a detected action may
     /// not be — then ↺ cannot replay it).</summary>
     public bool ActionUnlocked { get; set; } = true;
-    public int ExpressionIndex { get; set; } = -1;
+    /// <summary>The face set on this person — a player or an NPC one (fw 2.42 <c>IPosing.AllExpressions</c>); null = none.</summary>
+    public ExpressionInfo? Expression { get; set; }
     public bool Hold { get; set; } = true;   // owner P3: an expression holds until changed
     public float Yaw { get; set; }
     public LookMode Head { get; private set; }

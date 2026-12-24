@@ -45,6 +45,7 @@ public sealed partial class Plugin
     private void TogglePoseList()
     {
         _poseListOpen = !_poseListOpen;
+        if (_poseListOpen) _exprListOpen = false;   // one list open at a time (Plugin.Expressions.cs)
         if (_poseListOpen && _mmdSettings.MmdSource) MmdRescan();   // new / changed files show up on every open (worker)
     }
 
@@ -57,7 +58,7 @@ public sealed partial class Plugin
         }, Gap: RowGap),
         new ConditionalElement(() => MmdView().Count > 0,
             new VirtualListElement(() => MmdView().Count, ListRowPitch, BuildMmdPool(), first => _mmdFirst = first,
-                Height: ListHeight(EmoteVisibleRows)) { ResetScroll = TakeMmdScrollReset },
+                Height: ListHeight(PickListRows)) { ResetScroll = TakeMmdScrollReset },
             NoteLine(() => _mmdScanning && _mmdFiles.Count == 0 ? "" : _mmdFiles.Count == 0 ? T("pz.mmd.empty") : T("pz.noMatch"))),
     }, Gap: 6f);
 
@@ -71,7 +72,7 @@ public sealed partial class Plugin
 
     private HudElement[] BuildMmdPool()
     {
-        var pool = new HudElement[EmotePoolSize];
+        var pool = new HudElement[PickListPool];
         for (var i = 0; i < pool.Length; i++) pool[i] = MmdRow(i);
         return pool;
     }
