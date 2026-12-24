@@ -163,18 +163,63 @@ public sealed class PersonPickerTests
 
     private sealed record Summon(EntityId Id, long CharId, string Name, SummonState State, string? FailReason = null) : ISummonedInfo;
 
-    // Summoned people (fw 2.38, approved prototype ps-summon-player.html): after the nearby people, ready ones only, no
-    // distance; a selected summon is never re-listed as a "far pick" after you.
+    private static Summon Ready(int serial, string name) => new(SummonIds.FromSerial(serial), 76 + serial, name, SummonState.Ready);
+
+    // Summoned people (fw 2.38, approved prototype ps-summon-player.html): right after you (user request 2026-12-24), ready
+    // ones only, no distance; a selected summon is never re-listed as a "far pick".
     [Fact]
-    public void Ready_summons_follow_the_nearby_people_and_can_be_selected()
+    public void Ready_summons_come_right_after_you_and_can_be_selected()
     {
         var qeno = new Summon(SummonIds.FromSerial(1), 77, "Qeno", SummonState.Ready);
         var r = new Rig { Subject = qeno.Id };
         r.Summons.Add(qeno);
         r.Summons.Add(new Summon(SummonIds.FromSerial(2), 78, "Aonnml", SummonState.Loading));
-        Assert.Equal(new[] { "You", "Celia 3m", "Mira 6m", "Qeno -1m" }, r.Open());
-        Assert.Equal(3, r.Picker.Selected());
+        Assert.Equal(new[] { "You", "Qeno -1m", "Celia 3m", "Mira 6m" }, r.Open());
+        Assert.Equal(1, r.Picker.Selected());
         Assert.Equal("Qeno", r.Caption());
+    }
+
+    [Fact]
+    public void Several_summons_keep_their_order_oldest_first_and_the_selection_follows()
+    {
+        var r = new Rig { Subject = SummonIds.FromSerial(2) };
+        r.Summons.Add(Ready(1, "Qeno"));
+        r.Summons.Add(Ready(2, "Aonnml"));
+        Assert.Equal(new[] { "You", "Qeno -1m", "Aonnml -1m", "Celia 3m", "Mira 6m" }, r.Open());
+        Assert.Equal(2, r.Picker.Selected());
+        r.Subject = new EntityId(2);   // a nearby person, now below the summons
+        r.Open();
+        Assert.Equal(3, r.Picker.Selected());
+        r.Picker.Pick(4);
+        Assert.Equal(new EntityId(3), r.Subject);
+        r.Subject = EntityId.None;
+        r.Open();
+        Assert.Equal(0, r.Picker.Selected());
+    }
+
+    [Fact]
+    public void A_far_pick_comes_after_the_summons()
+    {
+        var r = new Rig { Subject = new EntityId(9), Known = new PersonInfo(new EntityId(9), "Dax", PersonKind.Player, 58f) };
+        r.Summons.Add(Ready(1, "Qeno"));
+        r.Summons.Add(Ready(2, "Aonnml"));
+        Assert.Equal(new[] { "You", "Qeno -1m", "Aonnml -1m", "Dax 58m", "Celia 3m", "Mira 6m" }, r.Open());
+        Assert.Equal(3, r.Picker.Selected());
+        Assert.Equal("Dax", r.Caption());
+    }
+
+    [Fact]
+    public void Steps_go_you_then_summons_then_nearby()
+    {
+        var r = new Rig();
+        r.Summons.Add(Ready(1, "Qeno"));
+        r.Summons.Add(Ready(2, "Aonnml"));
+        var seen = new List<EntityId>();
+        for (var i = 0; i < 5; i++) { r.Picker.Step(1); seen.Add(r.Subject); }
+        Assert.Equal(new[] { SummonIds.FromSerial(1), SummonIds.FromSerial(2), new EntityId(2), new EntityId(3), new EntityId(1) }, seen);
+        r.Subject = new EntityId(2);
+        r.Picker.Step(-1);
+        Assert.Equal(SummonIds.FromSerial(2), r.Subject);
     }
 
     [Fact]
@@ -199,7 +244,7 @@ public sealed class PersonPickerTests
         r.Summons.Add(qeno);
         var tagged = new List<string>();
         foreach (var row in r.Picker.Rows()) tagged.Add(row.Tag ?? "-");
-        Assert.Equal(new[] { "-", "-", "-", "Qeno" }, tagged);
+        Assert.Equal(new[] { "-", "Qeno", "-", "-" }, tagged);
     }
 
     // The same player summoned twice (2026-12-15): rows and the closed pill use the plugin's display name ("Qeno #2").
@@ -211,7 +256,7 @@ public sealed class PersonPickerTests
         var r = new Rig(s => s.Name + " #" + (s.Id == a.Id ? 1 : 2)) { Subject = b.Id };
         r.Summons.Add(a);
         r.Summons.Add(b);
-        Assert.Equal(new[] { "You", "Celia 3m", "Mira 6m", "Qeno #1 -1m", "Qeno #2 -1m" }, r.Open());
+        Assert.Equal(new[] { "You", "Qeno #1 -1m", "Qeno #2 -1m", "Celia 3m", "Mira 6m" }, r.Open());
         Assert.Equal("Qeno #2", r.Caption());
     }
 }
