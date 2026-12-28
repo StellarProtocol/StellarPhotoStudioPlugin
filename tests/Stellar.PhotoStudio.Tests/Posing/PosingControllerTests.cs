@@ -97,59 +97,7 @@ public sealed class PosingControllerTests
         Assert.Empty(r.Posing.Targets);
     }
 
-    [Fact]
-    public void Expressions_cycle_through_none_and_wrap()
-    {
-        var r = new PosingRig();
-        r.Ctl.CycleExpression(1);
-        Assert.Equal("Angry", r.Ctl.ExpressionName);
-        r.Ctl.CycleExpression(1);
-        r.Ctl.CycleExpression(1);
-        Assert.Equal("", r.Ctl.ExpressionName);
-        r.Ctl.CycleExpression(-1);
-        Assert.Equal(new[] { "face 1003 hold=True", "face 1015 hold=True", "face 0 hold=True", "face 1015 hold=True" }, r.Target(1).Calls);
-    }
-
-    [Fact]
-    public void Selecting_an_expression_applies_it_like_cycling_and_clamps()
-    {
-        var r = new PosingRig();
-        r.Ctl.SelectExpression(1);
-        Assert.Equal("Startled", r.Ctl.ExpressionName);
-        r.Ctl.SelectExpression(-1);
-        Assert.Equal(-1, r.Ctl.State.ExpressionIndex);
-        r.Ctl.SelectExpression(9);
-        Assert.Equal(1, r.Ctl.State.ExpressionIndex);
-        r.Ctl.SelectExpression(-5);
-        Assert.Equal(-1, r.Ctl.State.ExpressionIndex);
-        Assert.Equal(new[] { "face 1015 hold=True", "face 0 hold=True", "face 1015 hold=True", "face 0 hold=True" }, r.Target(1).Calls);
-    }
-
-    [Fact]
-    public void Expression_rows_put_none_first_escape_names_and_rebuild_only_on_change()
-    {
-        var faces = new System.Collections.Generic.List<ExpressionInfo> { new(1003, "Angry", 303, 403), new(1015, "<b>Odd", 315, 415) };
-        var rows = new ExpressionRows();
-        var a = rows.Get(faces, "None");
-        Assert.Equal(new[] { "None", "Angry", "<noparse><</noparse>b>Odd" }, System.Linq.Enumerable.Select(a, x => x.Label));
-        Assert.Equal("<b>Odd", a[2].SearchKey);
-        var first = a[1];
-        Assert.Same(first, rows.Get(faces, "None")[1]);            // same list, same text: cached
-        faces.Add(new(1020, "Smile", 320, 420));
-        Assert.Equal(4, rows.Get(faces, "None").Count);          // count changed: rebuilt
-        Assert.Equal("Aucun", rows.Get(faces, "Aucun")[0].Label); // language switch: rebuilt
-    }
-
-    [Fact]
-    public void Hold_is_on_by_default_and_toggling_reapplies_the_face()
-    {
-        var r = new PosingRig();
-        Assert.True(r.Ctl.State.Hold);
-        r.Ctl.CycleExpression(1);
-        r.Ctl.ToggleHold();
-        Assert.False(r.Ctl.State.Hold);
-        Assert.Equal(new[] { "face 1003 hold=True", "face 1003 hold=False" }, r.Target(1).Calls);
-    }
+    // Expression selection, ‹ › and Hold: ExpressionTests.cs.
 
     [Fact]
     public void Look_modes_and_locks_go_to_the_target()

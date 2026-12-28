@@ -1,6 +1,7 @@
 using System;
 using Stellar.Abstractions.Domain;
 using Stellar.Abstractions.Services;
+using Stellar.PhotoStudio.FreeCam;
 using Stellar.PhotoStudio.Posing;
 
 namespace Stellar.PhotoStudio;
@@ -107,7 +108,12 @@ public sealed partial class Plugin
             case 1: return PzAwaitLoad();
             case 2: c.SetMoment(0.4f); PzStepDone("-pause", !c.State.Playing && c.TargetState == PoseTargetState.Ready); return false;
             case 3: c.SetMoment(0.75f); c.SetMoment(0.4f); PzStepDone("-scrub", c.TargetState == PoseTargetState.Ready); return false;
-            case 4: c.CycleExpression(1); PzStepDone("-face", c.State.ExpressionIndex == 0, $"expressions={c.Expressions.Count} face={c.ExpressionName}"); return false;
+            // The first unlocked face, whatever the list is filtered to; all = 146 on release_4.7 (25 player + 121 NPC).
+            case 4:
+                c.CycleExpression(ExpressionFilter.Rows(PoseSource.Mine, c.AllExpressions, c.Expressions, "", Array.Empty<int>()), 1);
+                PzStepDone("-face", c.State.Expression is { } face && face.Id == c.Expressions[0].Id,
+                    $"expressions={c.Expressions.Count} all={c.AllExpressions.Count} face={c.State.Expression?.Name}");
+                return false;
             case 5:
                 c.SetLook(LookPart.Head, LookMode.Lens);
                 c.SetLook(LookPart.Eyes, LookMode.Free);

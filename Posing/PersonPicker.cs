@@ -65,7 +65,7 @@ internal interface IPersonPickerText
 /// <param name="Marked">The row dot: a person light / rim on (Lights) or a pose (Pose).</param>
 /// <param name="NowMs">A monotonic clock in milliseconds.</param>
 /// <param name="Summoned">ISummons.Summoned (fw 2.38: the same list instance until it changes, no allocation) — READY
-/// summons are listed after the nearby people as <see cref="PersonKind.Summoned"/>; null = none.</param>
+/// summons are listed right after you as <see cref="PersonKind.Summoned"/>; null = none.</param>
 /// <param name="SummonName">The name a summoned row shows ("Qeno", or "Qeno #2" while the same player is summoned more
 /// than once — Plugin.Summon.cs SummonName); must hand back the same string until it changes (read once a second).
 /// Null = the plain <see cref="ISummonedInfo.Name"/>.</param>
@@ -76,9 +76,10 @@ internal sealed record PersonPickerPorts(Func<float, IReadOnlyList<PersonInfo>> 
 
 /// <summary>
 /// The Person bar's ‹ [search list] › (approved prototypes "person picker" option A and "fw-combobox" mode 1): You
-/// first, then the selected person when they are not among the nearby people (picked far away with the free camera),
-/// then everyone within <see cref="PosingController.PeopleRadius"/> by distance, then the people summoned here (fw 2.38
-/// ISummons, approved prototype ps-summon-player.html), oldest first. ‹ › step through the same order.
+/// first, then the people summoned here (fw 2.38 ISummons, approved prototype ps-summon-player.html), oldest first (right
+/// after you since 2.2.0, user request 2026-12-24), then the selected person when they are not among the nearby people
+/// (picked far away with the free camera), then everyone within <see cref="PosingController.PeopleRadius"/> by distance.
+/// ‹ › step through the same order. The Pose and the Lights bars share it.
 /// <para>Feeds a framework <c>ComboBoxElement</c> (Pick mode, fw 2.36): <see cref="Caption"/> is polled every refresh,
 /// <see cref="Rows"/> is read ONCE when the list opens (then <see cref="Selected"/>), and the pick comes back as an
 /// index into that snapshot. A later refresh may reorder the live list while the list is open, so <see cref="Rows"/>
@@ -192,13 +193,13 @@ internal sealed class PersonPicker
         // You first, always — also when the framework has nobody yet (out of the world for a moment).
         var start = people.Count > 0 && people[0].Kind == PersonKind.Self ? 1 : 0;
         rows.Add(Row(self, "", PersonKind.Self, true, -1, start == 1 ? people[0] : null));
-        var summoned = _p.Summoned?.Invoke();
-        var subjectListed = subject == self || SummonIds.IsSummon(subject);   // a summon is listed below (or gone)
+        AddSummons(rows);
+        var subjectListed = subject == self || SummonIds.IsSummon(subject);   // a summon is listed above (or gone)
         for (var i = start; i < people.Count && !subjectListed; i++)
             subjectListed = people[i].Id == subject;
         if (!subjectListed)
         {
-            // Picked far away with the free camera: keep them in the list, right after you (prototype A2).
+            // Picked far away with the free camera: keep them in the list, before the nearby people (prototype A2).
             var info = _p.SubjectInfo() is { } k && k.Id == subject ? k : null;
             rows.Add(info != null
                 ? Row(subject, info.Name, info.Kind, false, Metres(info.Distance), info)
@@ -210,19 +211,23 @@ internal sealed class PersonPicker
             if (q.Kind == PersonKind.Self || q.Id == self) continue;
             rows.Add(Row(q.Id, q.Name, q.Kind, false, Metres(q.Distance), q));
         }
-        // Summons only once Ready (a loading one has no model to pose and no name yet). No distance: they stand beside you.
-        if (summoned != null)
-            for (var i = 0; i < summoned.Count; i++)
-                if (summoned[i] is { State: SummonState.Ready } s)
-                {
-                    var row = Row(s.Id, _p.SummonName?.Invoke(s) ?? s.Name, PersonKind.Summoned, false, -1, null);
-                    row.SetSummon(s);
-                    rows.Add(row);
-                }
         _liveSelected = 0;
         for (var i = 0; i < rows.Count; i++)
             if (rows[i].Id == subject) { _liveSelected = i; break; }
         PrunePool();
+    }
+
+    // Summons only once Ready (a loading one has no model to pose and no name yet). No distance: they stand beside you.
+    private void AddSummons(List<PickerRow> rows)
+    {
+        if (_p.Summoned?.Invoke() is not { } summoned) return;
+        for (var i = 0; i < summoned.Count; i++)
+            if (summoned[i] is { State: SummonState.Ready } s)
+            {
+                var row = Row(s.Id, _p.SummonName?.Invoke(s) ?? s.Name, PersonKind.Summoned, false, -1, null);
+                row.SetSummon(s);
+                rows.Add(row);
+            }
     }
 
     private static int Metres(float distance) => distance >= 0f ? (int)MathF.Round(distance) : -1;

@@ -19,7 +19,7 @@ namespace Stellar.PhotoStudio;
 //     count Motion Studio's dancers too; a lone summon shows the plain name. Synced on ISummons.Changed only.
 //   • One-Qeno rule: a player already posed here as a photo copy (the real nearby entity, uuid = charId << 16 | 640) is
 //     selected instead of summoned ("… is here already") — never a copy AND a summon of the same person.
-//   • Once Ready the summon is listed by the person picker (Posing/PersonPicker.cs, after the nearby people) and
+//   • Once Ready the summon is listed by the person picker (Posing/PersonPicker.cs, right after you) and
 //     selected. Every Pose control then works through IPosing.Select(summon.Id) — the controller opens the target at
 //     selection (PosingController.Select) so the free camera / freeze centre can find it (a summon has no game entity).
 //   • Listed row (fw 2.38 ComboRow extras, Plugin.PersonPicker.cs): 20 px portrait (ISummoned.Portrait), the name and a

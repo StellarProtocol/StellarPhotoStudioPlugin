@@ -22,10 +22,11 @@ internal sealed class FreeCamSettings
     internal const VisibilityLayers DefaultEntryHides = VisibilityLayers.GameHud | VisibilityLayers.Nameplates;
     private const string EntryHidesKey = "freecam.entryHideLayers";
     private const string LegacyEntryHidesKey = "freecam.entryHides";   // 1.1.0 dev builds: one bool over the default set
-    private const string PoseFilterKey = "freecam.poseFilter";
+    private const string PoseFilterKey = "freecam.poseFilter", ExpressionFilterKey = "freecam.expressionFilter";
+    private const string FavouritesKey = "freecam.favourites", ExpressionFavouritesKey = "freecam.expressionFavourites";
 
     private readonly IConfigSection _cfg;
-    private readonly List<int> _favourites;
+    private readonly List<int> _favourites, _expressionFavourites;
 
     public FreeCamSettings(IConfigSection cfg)
     {
@@ -41,8 +42,10 @@ internal sealed class FreeCamSettings
         MovementOpen = cfg.Get("ui.freecam.movementOpen", false);   // 1.2: collapsed by default so Person is above the fold (review)
         PoseOpen = cfg.Get("ui.freecam.poseOpen", true);
         SceneOpen = cfg.Get("ui.freecam.sceneOpen", true);
-        _favourites = ParseIds(cfg.Get("freecam.favourites", "") ?? "");
-        PoseFilter = LoadPoseFilter(cfg);
+        _favourites = ParseIds(cfg.Get(FavouritesKey, "") ?? "");
+        PoseFilter = LoadSource(cfg, PoseFilterKey);
+        _expressionFavourites = ParseIds(cfg.Get(ExpressionFavouritesKey, "") ?? "");
+        ExpressionFilter = LoadSource(cfg, ExpressionFilterKey);
     }
 
     public float MoveSpeed { get; private set; }
@@ -60,6 +63,11 @@ internal sealed class FreeCamSettings
     public IReadOnlyList<int> Favourites => _favourites;
     /// <summary>The Pose list's [All | Mine | NPC] filter (approved prototype "photostudio-all-poses" A); default All.</summary>
     public PoseSource PoseFilter { get; private set; }
+    /// <summary>The Expression list's own favourites (approved prototype ps-expression-list.html), saved apart from the pose
+    /// ones.</summary>
+    public IReadOnlyList<int> ExpressionFavourites => _expressionFavourites;
+    /// <summary>The Expression list's own [All | Mine | NPC] filter; default All.</summary>
+    public PoseSource ExpressionFilter { get; private set; }
     public RigTuning Tuning => new(MoveSpeed, Sensitivity, Smoothing, InvertY, Leash);
 
     public void SetMoveSpeed(float v, bool save) { MoveSpeed = Math.Clamp(v, MinSpeed, MaxSpeed); if (save) SaveSliders(); }
@@ -99,12 +107,23 @@ internal sealed class FreeCamSettings
         Store(PoseFilterKey, (int)source);
     }
 
+    public void SetExpressionFilter(PoseSource source)
+    {
+        if (source == ExpressionFilter) return;
+        ExpressionFilter = source;
+        Store(ExpressionFilterKey, (int)source);
+    }
+
     public bool IsFavourite(int id) => _favourites.Contains(id);
 
-    public void ToggleFavourite(int id)
+    public void ToggleFavourite(int id) => Toggle(_favourites, FavouritesKey, id);
+    public bool IsExpressionFavourite(int id) => _expressionFavourites.Contains(id);
+    public void ToggleExpressionFavourite(int id) => Toggle(_expressionFavourites, ExpressionFavouritesKey, id);
+
+    private void Toggle(List<int> favourites, string key, int id)
     {
-        if (!_favourites.Remove(id)) _favourites.Add(id);
-        Store("freecam.favourites", string.Join(",", _favourites));
+        if (!favourites.Remove(id)) favourites.Add(id);
+        Store(key, string.Join(",", favourites));
     }
 
     private void Store<T>(string key, T value)
@@ -121,10 +140,10 @@ internal sealed class FreeCamSettings
         return cfg.Get(LegacyEntryHidesKey, true) ? DefaultEntryHides : VisibilityLayers.None;
     }
 
-    /// <summary>The saved filter; an unknown value (e.g. a removed NPC option) falls back to All.</summary>
-    private static PoseSource LoadPoseFilter(IConfigSection cfg)
+    /// <summary>A saved list filter; an unknown value (e.g. a removed NPC option) falls back to All.</summary>
+    private static PoseSource LoadSource(IConfigSection cfg, string key)
     {
-        var saved = cfg.Get(PoseFilterKey, (int)PoseSource.All);
+        var saved = cfg.Get(key, (int)PoseSource.All);
         return Enum.IsDefined(typeof(PoseSource), saved) ? (PoseSource)saved : PoseSource.All;
     }
 

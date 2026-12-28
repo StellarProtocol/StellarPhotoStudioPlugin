@@ -109,6 +109,14 @@ internal sealed class FakePosing : IPosing
     }
     public IReadOnlyList<ExpressionInfo> Expressions => Faces;
 
+    // fw 2.42 IExpressionCatalog (a base of IPosing): the whole table — the unlocked faces, a locked one and two NPC faces.
+    public List<ExpressionInfo> AllFaces = new()
+    {
+        new(1003, "Angry", 303, 403), new(1015, "Startled", 315, 415), new(1025, "Ace", 325, 425),
+        new(2001, "Airona - Normal", 16, 16) { Kind = EmoteKind.Npc }, new(2013, "Airona - Shy", 28, 28) { Kind = EmoteKind.Npc },
+    };
+    public IReadOnlyList<ExpressionInfo> AllExpressions => AllFaces;
+
     public IPoseTarget? Select(EntityId person)
     {
         Selects++;
